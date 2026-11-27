@@ -3,7 +3,7 @@
  * トラック → 楽器/ドラム/効果音 → トラックのエフェクト → 音量・パン（オートメーション）
  *   → センド（共有のリバーブ・ディレイ）→ マスター（EQ・コンプ・ラウドネス合わせ・リミッター）
  */
-import { stereo, dbToGain, panGains, curve, hashSeed, clamp } from './dsp.js';
+import { stereo, dbToGain, panGains, curve, hashSeed, clamp, rng } from './dsp.js';
 import { renderNotes } from './instruments.js';
 import { resolveInst, KITS, DRUM_PEAK, INST_PRESETS } from './presets.js';
 import { renderSfx, sfxFromPreset, drum } from './sfx.js';
@@ -20,7 +20,27 @@ function renderSource(song, track, n, sr, onProgress) {
   if (type === 'inst') {
     const inst = resolveInst(track.inst);
     inst.bpm = song.bpm || 120;
-    renderNotes(inst, toSamples(song, track, notes, sr), L, R, sr, hashSeed(String(track.id || track.name)), onProgress);
+    const seed = hashSeed(String(track.id || track.name));
+    const smp = toSamples(song, track, notes, sr);
+    if (!track.double) {
+      renderNotes(inst, smp, L, R, sr, seed, onProgress);
+      return { L, R, presetFx: inst.fx || [] };
+    }
+    // 重ね録り（ダブリング）：同じフレーズを 2 回「弾き直して」左右に振る。
+    // 弦の鳴り・タイミング・強さが毎回すこし違うので、1 本より太く広がる（ロックのギターの定番）
+    const dbl = typeof track.double === 'object' ? track.double : {};
+    const width = clamp(dbl.width ?? 0.85, 0, 1), jt = dbl.time ?? 0.008, jv = dbl.vel ?? 0.06;
+    const r = rng(seed + 77);
+    const smpB = smp.map((x) => ({ ...x, s: Math.max(0, x.s + Math.round((r() - 0.3) * jt * sr)), v: clamp(x.v + (r() - 0.5) * 2 * jv, 0.05, 1) }));
+    const [aL, aR] = stereo(n), [bL, bR] = stereo(n);
+    renderNotes(inst, smp, aL, aR, sr, seed, (p) => onProgress?.(p * 0.5));
+    renderNotes({ ...inst, drift: (inst.drift ?? 0) + (dbl.detune ?? 4) }, smpB, bL, bR, sr, seed + 1013, (p) => onProgress?.(0.5 + p * 0.5));
+    const k = Math.SQRT1_2, wa = (1 + width) / 2, wb = (1 - width) / 2;
+    for (let i = 0; i < n; i++) {
+      const a = (aL[i] + aR[i]) * 0.5, b = (bL[i] + bR[i]) * 0.5;
+      L[i] = (a * wa + b * wb) * k * 2;
+      R[i] = (b * wa + a * wb) * k * 2;
+    }
     return { L, R, presetFx: inst.fx || [] };
   }
   if (type === 'drums') {
@@ -230,6 +250,7 @@ export function trackRole(tr) {
   const type = tr.type || (tr.kit ? 'drums' : tr.clips?.some((c) => c.sfx) ? 'sfx' : 'inst');
   if (type !== 'inst') return type;
   const name = typeof tr.inst === 'string' ? tr.inst : tr.inst?.preset;
+  if (INST_PRESETS[name]?.role) return INST_PRESETS[name].role;
   const cat = INST_PRESETS[name]?.cat;
   if (cat === 'bass') return 'bass';
   if (cat === 'pad') return 'pad';

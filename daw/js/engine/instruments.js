@@ -184,12 +184,17 @@ class FMVoice {
 
 /* ---------------- 弦をはじく（Karplus-Strong 拡張） ---------------- */
 
+/*
+ * pick: ピックの位置（励起の櫛形）、pickup: エレキのピックアップの位置（0.05〜0.4、出力の櫛形）
+ * 音符ごとの奏法 art.pm（ブリッジミュート）：手のひらで弦を押さえて短く・暗く「ズッ」と刻む。p.pmDecay で長さ
+ */
 class PluckVoice {
-  constructor(sr, p, midi, vel, seed) {
+  constructor(sr, p, midi, vel, seed, glideFrom, art) {
     this.sr = sr;
     this.p = p;
-    const f = midiToFreq(midi);
+    const pm = art?.pm ?? p.pm;
     const r = rng(seed);
+    const f = midiToFreq(midi) * Math.pow(2, ((r() - 0.5) * (p.drift ?? 0)) / 1200);
     this.r = r;
     // ループ内のローパスによる遅れ（約 0.5 サンプル）を差し引いて音程を合わせる
     const total = sr / f;
@@ -198,9 +203,9 @@ class PluckVoice {
     this.ap = (1 - frac) / (1 + frac); // 小数部分はオールパスで
     this.apx = 0; this.apy = 0;
     this.N = N;
-    this.d = new Delay(N + 4);
-    this.bright = clamp((p.bright ?? 0.5) * (0.6 + 0.6 * vel), 0, 1);
-    const decay = (p.decay ?? 3) * Math.pow(2, -(midi - 60) / 30);
+    this.d = new Delay(Math.ceil(N * (p.vibrato ? 1.15 : 1)) + 8);
+    this.bright = clamp((p.bright ?? 0.5) * (0.6 + 0.6 * vel) * (pm ? p.pmBright ?? 0.55 : 1), 0, 1);
+    const decay = (pm ? p.pmDecay ?? 0.16 : p.decay ?? 3) * Math.pow(2, -(midi - 60) / 30);
     this.g = Math.pow(10, -3 / (f * decay));
     this.relG = Math.pow(10, -3 / (f * (p.release ?? 0.15)));
     this.s = 0.5 - 0.45 * this.bright; // ループ内ローパスの強さ
@@ -220,6 +225,11 @@ class PluckVoice {
     this.gain = dbToGain(p.gain ?? 0) * Math.pow(vel, p.velCurve ?? 1);
     this.body = p.body ? [new Biquad(sr, 'peak', 110, 6 * p.body, 1.2), new Biquad(sr, 'peak', 220, 4 * p.body, 1.5), new Biquad(sr, 'peak', 3000, -3 * p.body, 0.8)] : null;
     this.pan = p.spread ? ((midi - 60) / 30) * p.spread : 0;
+    // ピックアップ：弦の端からの位置で決まる櫛形（エレキらしい鼻にかかった音）
+    this.puD = p.pickup ? Math.max(1, Math.round(2 * p.pickup * N)) : 0;
+    this.pu = this.puD ? new Delay(this.puD + 2) : null;
+    this.puAmt = p.pickupAmt ?? 0.85;
+    if (pm) this.gain *= p.pmGain ?? 1.15; // 刻みは少し前に出る
     this.rel = false;
     this.quiet = 0;
     this.t = 0;
@@ -228,8 +238,15 @@ class PluckVoice {
   get done() { return this.quiet > this.sr * 0.05; }
   render(L, R, off, n) {
     const gl = Math.cos(((this.pan + 1) * Math.PI) / 4) * Math.SQRT2, gr = Math.sin(((this.pan + 1) * Math.PI) / 4) * Math.SQRT2;
+    const vib = this.p.vibrato;
     for (let i = 0; i < n; i++) {
-      const x = this.d.readInt(this.N - 1);
+      let x;
+      if (vib) {
+        // ビブラート：弦の長さ（遅延）を少し揺らす。delay 秒たってから fade 秒でかかる
+        const ts = this.t / this.sr, d0 = vib.delay ?? 0.25;
+        const amt = ts < d0 ? 0 : Math.min(1, (ts - d0) / (vib.fade ?? 0.3));
+        x = amt > 0 ? this.d.read(this.N - 1 + this.N * (Math.pow(2, ((vib.depth ?? 0.3) * amt * Math.sin(TAU * (vib.rate ?? 5.5) * ts)) / 12) - 1)) : this.d.readInt(this.N - 1);
+      } else x = this.d.readInt(this.N - 1);
       // 2点平均型のローパス
       const lp = (1 - this.s) * x + this.s * this.last;
       this.last = x;
@@ -238,7 +255,9 @@ class PluckVoice {
       this.apx = lp; this.apy = y;
       const g = this.rel ? this.relG : this.g;
       this.d.write(y * g);
-      let out = x * this.gain;
+      let out = x;
+      if (this.pu) { this.pu.write(x); out = x - this.puAmt * this.pu.readInt(this.puD); }
+      out *= this.gain;
       if (this.body) for (const b of this.body) out = b.next(out);
       L[off + i] += out * gl;
       R[off + i] += out * gr;
@@ -368,7 +387,7 @@ export function renderNotes(inst, notes, L, R, sr, seed = 1, onProgress) {
     if (nt.s >= total) return;
     // モノフォニック（mono:true）：前の音から滑らかにつなぐ
     const glideFrom = inst.mono && prev && prev.s + prev.len >= nt.s - sr * 0.01 ? prev.m : undefined;
-    const voice = new V(sr, inst, nt.m + (inst.transpose ?? 0), nt.v, seed + k * 7919, glideFrom);
+    const voice = new V(sr, inst, nt.m + (inst.transpose ?? 0), nt.v, seed + k * 7919, glideFrom, nt.art);
     voice.t0 = nt.s / sr; // 曲の中での開始時刻（テンポに合わせた LFO 用）
     let pos = nt.s;
     // 鳴っている間

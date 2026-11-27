@@ -1312,11 +1312,12 @@ const STYLE_DEFS = {
     B: [['F', 'G', 'C', 'Am'], ['F', 'C', 'G', 'G'], ['Am', 'F', 'G', 'G']],
     C: [['Am', 'Am', 'F', 'G'], ['F', 'F', 'G', 'G']], cadence: 'G', final: 'C',
     tracks: [
-      tr('guitar', 'ギター', 'guitar', 'harmony', 'IABCO', { type: 'chords', style: 'strum', vel: 0.7 }, { rev: 0.12, pan: -0.2, fx: [{ type: 'dist', drive: 9, kind: 'tape', mix: 0.5 }], by: { I: { style: 'whole', voicing: 'guitar', maxNotes: 5 }, C: { style: 'whole', voicing: 'guitar', maxNotes: 5 } } }),
+      // エレキギター（アンプ＋キャビネット）を重ね録りで左右に。3 度入りの和音で鳴らす（パワーコードだけだと暗く平板になる）
+      tr('guitar', 'ギター（重ね録り）', 'crunchgtr', 'harmony', 'IABCO', { type: 'chords', style: 'strum', vel: 0.7 }, { rev: 0.1, double: true, strum: 0.006, by: { I: { style: 'whole', voicing: 'guitar', maxNotes: 5 }, C: { style: 'whole', voicing: 'guitar', maxNotes: 5 } } }),
       tr('organ', 'オルガン', 'organ', 'pad', 'BC', { type: 'chords', style: 'pad', register: 62, vel: 0.5 }, { rev: 0.15, pan: 0.2 }),
-      tr('mel', 'リード', 'sawlead', 'lead', 'ABO', { type: 'melody', density: 0.4, lo: 62, hi: 82, scale: 'penta' }, { rev: 0.18, del: 0.12, fx: [{ type: 'dist', drive: 10, kind: 'soft', mix: 0.6 }], by: { B: { density: 0.55 } } }),
-      tr('bass', 'ベース', 'ebass', 'bass', 'ABCO', { type: 'bass', style: 'root8', lo: 28, hi: 47 }, { by: { C: { style: 'root' } } }),
-      dr('ドラム', 'acoustic', 'ABCO', { style: 'rock' }, { rev: 0.08, by: { C: { intensity: 0.3 } } }),
+      tr('mel', 'リードギター', 'leadgtr', 'lead', 'ABO', { type: 'melody', density: 0.4, lo: 62, hi: 82, scale: 'penta' }, { rev: 0.12, del: 0.1, by: { B: { density: 0.55 } } }),
+      tr('bass', 'ベース', 'rockbass', 'bass', 'ABCO', { type: 'bass', style: 'root8', lo: 28, hi: 47 }, { by: { C: { style: 'root' } } }),
+      dr('ドラム', 'rock', 'ABCO', { style: 'rock' }, { rev: 0.08, by: { C: { intensity: 0.3 } } }),
     ],
   },
   jazz: {
@@ -1501,7 +1502,7 @@ const VOL = {
   edm: { chords: -0.5, arp: -1, mel: 1, bass: 3.5, drums: 2.5, fx: -6 },
   cinematic: { strings: -6, piano: 5, choir: -6, mel: 1, bass: -0.5, drums: 0, fx: -6 },
   wafu: { koto: 0.5, pad: -6.5, mel: 0.5, bass: -1, drums: 0.5 },
-  rock: { guitar: -10.5, organ: -1.5, mel: -2, bass: -6, drums: 1.5 },
+  rock: { guitar: -5.5, organ: -1.5, mel: -3, bass: -2.5, drums: 1.5 },
   jazz: { piano: 0, mel: 0, bass: -5, drums: 5.5 },
   ballad: { piano: -1.5, pad: -6, mel: 1, bass: -2, drums: 3 },
   funk: { keys: -5.5, organ: -2, mel: 0.5, bass: -4.5, drums: 2.5 },
@@ -1728,6 +1729,8 @@ export function compose(opts = {}) {
     if (Object.keys(sends).length) out.sends = sends;
     if (t.hum) out.humanize = t.hum;
     if (t.fx) out.fx = JSON.parse(JSON.stringify(t.fx));
+    if (t.double) out.double = t.double;
+    if (t.strum) out.strum = t.strum;
     out.clips = clips;
     return out;
   }).filter((t) => t.clips.length);

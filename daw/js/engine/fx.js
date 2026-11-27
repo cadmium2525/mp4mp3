@@ -152,6 +152,21 @@ function verbCore(sr, s) {
   return core;
 }
 
+/* ギターアンプの性格：k(ゲイン 1 目盛りあたりの dB) tight(低音カット) midF/midBoost(歪ませる前の中域の押し上げ) scoop(歪んだ後の中域) */
+const AMP_VOICES = {
+  clean: { k: 2.2, tight: 60, midF: 800, midBoost: 0, preLp: 9000, interHp: 20, interLp: 9000, stage2: -6, bias: 0.05, scoop: 0, out: 0 },
+  crunch: { k: 3.6, tight: 85, midF: 750, midBoost: 3, preLp: 7000, interHp: 40, interLp: 7000, stage2: 0, bias: 0.15, scoop: 0, out: 0 },
+  hi: { k: 4.8, tight: 110, midF: 720, midBoost: 6, preLp: 6500, interHp: 60, interLp: 6000, stage2: 4, bias: 0.2, scoop: -1, out: 0 },
+  metal: { k: 5.4, tight: 140, midF: 720, midBoost: 8, preLp: 6000, interHp: 80, interLp: 5500, stage2: 6, bias: 0.25, scoop: -4, out: 0 },
+};
+/* キャビネット（スピーカー箱＋マイク）の周波数特性：[type, freq, gain, q] */
+const CABS = {
+  '4x12': [['hp', 70, 0, 0.8], ['peak', 105, 4, 1.3], ['peak', 280, 1.5, 0.9], ['peak', 450, -1, 1], ['peak', 2700, 3, 1.4], ['peak', 4300, -3, 2], ['lp', 5000, 0, 0.7], ['lp', 5600, 0, 0.6], ['notch', 7800, 0, 2]],
+  '2x12': [['hp', 80, 0, 0.8], ['peak', 120, 2.5, 1.2], ['peak', 450, -1.5, 1], ['peak', 2400, 3.5, 1.3], ['lp', 6000, 0, 0.7], ['lp', 6600, 0, 0.6]],
+  '1x12': [['hp', 90, 0, 0.8], ['peak', 140, 2, 1.2], ['peak', 900, 1, 0.9], ['peak', 2000, 3, 1.2], ['lp', 6500, 0, 0.7], ['lp', 7500, 0, 0.6]],
+  none: [],
+};
+
 export const FX_TYPES = {
   eq: { label: 'イコライザー' },
   comp: { label: 'コンプレッサー' },
@@ -159,6 +174,7 @@ export const FX_TYPES = {
   delay: { label: 'ディレイ' },
   chorus: { label: 'コーラス' },
   dist: { label: '歪み' },
+  amp: { label: 'ギターアンプ＋キャビネット' },
   filter: { label: 'フィルター' },
   widen: { label: 'ステレオ幅' },
   tremolo: { label: 'トレモロ' },
@@ -378,6 +394,81 @@ const MAKERS = {
             chs[c][i] = x * (1 - m) + w * m;
           }
         }
+      },
+    };
+  },
+
+  /* ギターアンプ＋キャビネット（スピーカー箱）。歪みギター・クランチ・クリーンの音作りに。
+     gain(0〜10) voice('clean'|'crunch'|'hi'|'metal') tight(Hz：歪ませる前に低音を絞る＝刻みが締まる)
+     bass mid treble presence(dB, -12〜12) cab('4x12'|'2x12'|'1x12'|'none') out(dB) mix。4倍オーバーサンプリング */
+  amp(s, ctx) {
+    const sr = ctx.sr, OS = 4, osr = sr * OS;
+    const V = AMP_VOICES[s.voice || 'hi'] || AMP_VOICES.hi;
+    const gainP = param(ctx, s.gain, 6);
+    const mix = param(ctx, s.mix, 1);
+    const out = dbToGain((s.out ?? 0) + V.out);
+    const mk = () => ({
+      pre: [new Biquad(sr, 'hp', s.tight ?? V.tight, 0, 0.7), new Biquad(sr, 'peak', V.midF, V.midBoost, 0.8), new Biquad(sr, 'lp', V.preLp, 0, 0.7)],
+      up: [new Biquad(osr, 'lp', sr * 0.45, 0, 0.54), new Biquad(osr, 'lp', sr * 0.45, 0, 1.31)],
+      inter: [new Biquad(osr, 'hp', V.interHp, 0, 0.7), new Biquad(osr, 'lp', V.interLp, 0, 0.7)],
+      down: [new Biquad(osr, 'lp', sr * 0.42, 0, 0.54), new Biquad(osr, 'lp', sr * 0.42, 0, 1.31)],
+      dc: new DCBlock(),
+      stack: [new Biquad(sr, 'lowshelf', 110, s.bass ?? 0, 0.7), new Biquad(sr, 'peak', 650, (s.mid ?? 0) + V.scoop, 0.7),
+        new Biquad(sr, 'highshelf', 2600, s.treble ?? 0, 0.7), new Biquad(sr, 'peak', 4200, s.presence ?? 0, 0.8)],
+      cab: (CABS[s.cab ?? '4x12'] || []).map(([t, f, g, q]) => new Biquad(sr, t, f, g, q)),
+      prev: 0,
+    });
+    const ch = [mk(), mk()];
+    const bias = V.bias;
+    const tb = softClip(bias);
+    const quietMax = Math.round(sr * 0.3);
+    return {
+      process(L, R) {
+        // 左右がまったく同じ（重ね録りでない 1 本のギター）なら片方だけ計算して写す
+        let same = true;
+        for (let i = 0; i < L.length; i += 7) if (L[i] !== R[i]) { same = false; break; }
+        const bufs = same ? [L] : [L, R];
+        let g1 = 1, g2 = 1, comp = 1, quiet = quietMax;
+        for (let i = 0; i < L.length; i++) {
+          if (i % BLOCK === 0) {
+            const total = clamp(gainP(i), 0, 10) * V.k; // 全体のゲイン（dB）
+            g1 = dbToGain(total * 0.6); g2 = dbToGain(total * 0.4 + V.stage2);
+            comp = 1 / Math.max(1, Math.sqrt(dbToGain(total)) * 0.35);
+            // 無音が続いている区間は計算を飛ばす（余韻が消えてから）
+            let mx = 0;
+            const e = Math.min(L.length, i + BLOCK);
+            for (let j = i; j < e; j++) { const a = Math.abs(L[j]) + (same ? 0 : Math.abs(R[j])); if (a > mx) mx = a; }
+            quiet = mx < 1e-6 ? quiet + BLOCK : 0;
+            if (quiet > quietMax) {
+              for (let j = i; j < e; j++) { if (mix(j) >= 1) { L[j] = 0; if (!same) R[j] = 0; } }
+              i = e - 1;
+              continue;
+            }
+          }
+          const m = mix(i);
+          for (let c = 0; c < bufs.length; c++) {
+            const st = ch[c], x0 = bufs[c][i];
+            let x = x0;
+            for (const f of st.pre) x = f.next(x);
+            let y = 0;
+            for (let k = 1; k <= OS; k++) {
+              // 線形補間で 4 倍に → 2 段の真空管風の飽和（非対称で偶数倍音も出る）
+              let u = st.prev + ((x - st.prev) * k) / OS;
+              u = st.up[1].next(st.up[0].next(u));
+              u = softClip(u * g1 + bias) - tb;
+              u = st.inter[1].next(st.inter[0].next(u));
+              u = softClip(u * g2);
+              y = st.down[1].next(st.down[0].next(u));
+            }
+            st.prev = x;
+            y = st.dc.next(y) * comp;
+            for (const f of st.stack) y = f.next(y);
+            for (const f of st.cab) y = f.next(y);
+            y *= out;
+            bufs[c][i] = x0 * (1 - m) + y * m;
+          }
+        }
+        if (same) R.set(L);
       },
     };
   },

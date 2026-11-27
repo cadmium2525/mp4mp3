@@ -354,23 +354,59 @@ function onsets(flux, hopSec) {
   return out;
 }
 
+/** テンポ用の細かい立ち上がりの強さ（10ms 刻み）：対数スペクトルの増えた分の合計 */
+export function onsetEnvelope(mono, sr, hopSec = 0.01) {
+  const N = 1024, hop = Math.round(sr * hopSec), nb = N / 2;
+  const frames = Math.max(0, Math.floor((mono.length - N) / hop));
+  const flux = new Float32Array(frames);
+  const mag = new Float32Array(nb);
+  let prev = new Float32Array(nb), cur = new Float32Array(nb);
+  const kHi = Math.min(nb, Math.round((12000 * N) / sr));
+  for (let f = 0; f < frames; f++) {
+    magnitude(mono, f * hop, N, mag);
+    let s = 0;
+    for (let k = 1; k < kHi; k++) { cur[k] = Math.log1p(mag[k] * 1000); const d = cur[k] - prev[k]; if (d > 0) s += d; }
+    flux[f] = f ? s : 0;
+    [prev, cur] = [cur, prev];
+  }
+  return { flux, hopSec: hop / sr };
+}
+
 function tempo(flux, hopSec) {
-  // フラックスの自己相関から 60〜180 BPM の中で最も周期的なもの
+  // フラックスの自己相関を「拍・2拍・1小節・8分」の周期でまとめて見る（拍子の階層で採点）。
+  // 1 つの周期だけだと、3+3+2 のリズムで 2/3 倍（178 → 118）や倍・半分を取り違えやすい
   const n = flux.length;
   if (n < 50) return null;
   const mean = flux.reduce((a, b) => a + b, 0) / n;
   const x = flux.map((v) => v - mean);
-  let best = null;
-  for (let bpm = 60; bpm <= 180; bpm += 0.5) {
-    const lag = 60 / bpm / hopSec;
+  let e0 = 0;
+  for (let i = 0; i < n; i++) e0 += x[i] * x[i];
+  const ac = (lag) => {
     const l0 = Math.floor(lag), f = lag - l0;
+    if (l0 + 1 >= n) return 0;
     let s = 0;
     for (let i = 0; i + l0 + 1 < n; i++) s += x[i] * (x[i + l0] * (1 - f) + x[i + l0 + 1] * f);
-    // 人がよく使うテンポ（110 前後）を少し優先して、倍・半分の取り違えを減らす
-    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 110) / 0.8, 2));
-    if (!best || s * prior > best.s) best = { bpm, s: s * prior };
+    return s / (e0 || 1) * (n / (n - l0));
+  };
+  const cache = new Map();
+  const A = (lag) => { const k = Math.round(lag * 4); if (!cache.has(k)) cache.set(k, ac(k / 4)); return cache.get(k); };
+  let best = null;
+  for (let bpm = 60; bpm <= 200; bpm += 0.5) {
+    const lag = 60 / bpm / hopSec;
+    const s = A(lag) + 0.5 * A(2 * lag) + 0.5 * A(4 * lag) + 0.35 * A(lag / 2);
+    // 人がよく使うテンポ（120 前後）を少し優先
+    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 1.1, 2));
+    const sc = s * (0.5 + 0.5 * prior);
+    if (!best || sc > best.s) best = { bpm, s: sc };
   }
-  return best.bpm;
+  // 細かく詰める
+  let fine = best;
+  for (let bpm = best.bpm - 0.5; bpm <= best.bpm + 0.5; bpm += 0.05) {
+    const lag = 60 / bpm / hopSec;
+    const s = ac(lag) + 0.5 * ac(2 * lag) + 0.5 * ac(4 * lag);
+    if (!fine.f || s > fine.f) fine = { bpm, f: s };
+  }
+  return Math.round(fine.bpm * 10) / 10;
 }
 
 /* ---------------- クリック・ステレオ ---------------- */
@@ -453,7 +489,8 @@ export function analyzeAudio(L, R, sr, opts = {}) {
   const spec = spectral(mono, sr);
   const st2 = stereoInfo(L, R);
   const on = onsets(spec.flux, spec.hopSec);
-  const bpmEst = tempo(spec.flux, spec.hopSec);
+  const of = onsetEnvelope(mono, sr);
+  const bpmEst = tempo(of.flux, of.hopSec);
   const clk = clicks(L, sr).concat(clicks(R, sr)).sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 0.05);
   // 頭とお尻の無音
   const thr = 0.001;
@@ -602,3 +639,4 @@ export function reportText(r, opts = {}) {
 }
 
 export { midiToName };
+export { tempo as estimateTempo };

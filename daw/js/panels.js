@@ -18,6 +18,7 @@ export const FX_PARAMS = {
   comp: [['threshold', 'しきい値', -40, 0, 0.5, -18, db], ['ratio', '比率', 1, 20, 0.5, 4, (v) => `${v}:1`], ['attack', 'アタック', 0.0005, 0.1, 0.0005, 0.01, sec], ['release', 'リリース', 0.02, 1, 0.01, 0.15, sec], ['makeup', '持ち上げ', 0, 18, 0.5, 0, db]],
   chorus: [['mix', '量', 0, 1, 0.01, 0.5, pct], ['rate', '速さ', 0.05, 6, 0.05, 0.6, (v) => `${v.toFixed(2)}Hz`]],
   dist: [['drive', '歪み', 0, 36, 0.5, 12, db], ['mix', '量', 0, 1, 0.01, 1, pct], ['tone', '明るさ', 800, 16000, 100, 12000, hz]],
+  amp: [['gain', 'ゲイン（歪み）', 0, 10, 0.1, 6, num], ['tight', '締まり（低音カット）', 40, 250, 5, 110, hz], ['bass', 'BASS', -12, 12, 0.5, 0, db], ['mid', 'MIDDLE', -12, 12, 0.5, 0, db], ['treble', 'TREBLE', -12, 12, 0.5, 0, db], ['presence', 'PRESENCE', -12, 12, 0.5, 0, db], ['mix', '量', 0, 1, 0.01, 1, pct]],
   filter: [['freq', '周波数', 40, 18000, 10, 1000, hz], ['q', 'クセ（Q）', 0.3, 12, 0.1, 0.9, num], ['mix', '量', 0, 1, 0.01, 1, pct]],
   widen: [['amount', '広さ', 0, 2.5, 0.05, 1.4, num], ['lowmono', '低音をモノラルに', 0, 300, 10, 120, hz]],
   tremolo: [['rate', '速さ', 0.5, 16, 0.1, 5, (v) => `${v.toFixed(1)}Hz`], ['depth', '深さ', 0, 1, 0.01, 0.5, pct]],
@@ -45,6 +46,7 @@ const FX_DEFAULT_EXTRA = {
   delay: { time: '1/8d' },
   filter: { kind: 'lp' },
   pump: { rate: '1/4' },
+  amp: { voice: 'hi', cab: '4x12' },
 };
 
 /* ---------------- トラックの設定 ---------------- */
@@ -73,6 +75,11 @@ export function openTrackSettings(ti) {
   if (type !== 'sfx') {
     body.push(slider({ label: '人間らしいずれ（タイミング）', min: 0, max: 0.03, step: 0.001, value: tr.humanize?.time ?? 0, fmt: (v) => `${Math.round(v * 1000)} ms`, onChange: (v) => up((t) => { t.humanize = { ...(t.humanize || {}), time: v }; }) }));
     body.push(slider({ label: '人間らしいずれ（強さ）', min: 0, max: 0.3, step: 0.01, value: tr.humanize?.vel ?? 0, fmt: pct, onChange: (v) => up((t) => { t.humanize = { ...(t.humanize || {}), vel: v }; }) }));
+  }
+  if (type === 'inst') {
+    body.push(el('div', { class: 'field' }, [el('div', { class: 'lbl' }, '重ね録り（同じフレーズを 2 回弾いて左右に。ギターが壁のように厚くなる）'),
+      seg([['off', 'しない'], ['on', 'する']], tr.double ? 'on' : 'off', (v) => up((t) => { if (v === 'on') t.double = true; else delete t.double; }))]));
+    body.push(slider({ label: '和音のかき鳴らし（弦ごとのずれ）', min: 0, max: 0.03, step: 0.001, value: tr.strum ?? 0, fmt: (v) => `${Math.round(v * 1000)} ms`, onChange: (v) => up((t) => { t.strum = v; }) }));
   }
   if (type === 'inst') body.push(slider({ label: '移調', min: -24, max: 24, step: 1, value: tr.transpose ?? 0, fmt: (v) => `${v > 0 ? '+' : ''}${v} 半音`, onChange: (v) => up((t) => { t.transpose = v; }) }));
   body.push(el('h3', { class: 'cat-h' }, 'エフェクト'), fxList(tr.fx || [], (fn) => up((t) => { t.fx = t.fx || []; fn(t.fx); }), () => openTrackSettings(ti)));
@@ -103,6 +110,10 @@ export function fxList(list, mutate, reopen) {
       card.append(slider({ label, min, max, step, value: v ?? def, fmt, onChange: (x) => mutate((fx) => { fx[k][key] = x; }) }));
     }
     if (f.type === 'eq') card.append(el('p', { class: 'note' }, (f.bands || []).map((b) => `${b.type} ${hz(b.freq)}${b.gain ? ` ${db(b.gain)}` : ''}`).join(' / ') + '（細かい設定は JSON で）'));
+    if (f.type === 'amp') {
+      card.append(seg([['clean', 'クリーン'], ['crunch', 'クランチ'], ['hi', 'ハイゲイン'], ['metal', 'メタル']], f.voice || 'hi', (v) => mutate((fx) => { fx[k].voice = v; })));
+      card.append(seg([['4x12', '4x12'], ['2x12', '2x12'], ['1x12', '1x12'], ['none', '箱なし']], f.cab || '4x12', (v) => mutate((fx) => { fx[k].cab = v; })));
+    }
     if (f.type === 'filter') card.append(seg([['lp', 'ローパス'], ['hp', 'ハイパス'], ['bp', 'バンドパス']], f.kind || 'lp', (v) => mutate((fx) => { fx[k].kind = v; })));
     if (f.type === 'delay' || f.type === 'pump') card.append(seg([['1/16', '16分'], ['1/8', '8分'], ['1/8d', '付点8分'], ['1/4', '4分'], ['1/2', '2分']], f.time ?? f.rate ?? (f.type === 'pump' ? '1/4' : '1/8d'), (v) => mutate((fx) => { fx[k][f.type === 'pump' ? 'rate' : 'time'] = v; })));
     wrap.append(card);

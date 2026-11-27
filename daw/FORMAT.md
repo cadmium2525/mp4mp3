@@ -11,7 +11,18 @@ node daw/tools/render.mjs song.json out.wav --mp3 out.mp3 --sheet sheet.png --re
 node daw/tools/render.mjs sfx.json  sfx.wav  --sheet sfx.png --report
 node daw/tools/analyze.mjs 参考曲.mp3 --sheet ref.png        # 手元の音声・動画を解析
 node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセットの総点検
+node daw/tools/transcribe.mjs 参考曲.mp3 --from 33 --bars 8   # 耳コピの下書き（和音・ベース・上の声部・ドラム譜）
+node daw/tools/compare.mjs 参考曲.mp3 作った曲.wav --png 比較.png  # 元の曲との聞き比べ（数値と図）
 ```
+
+### 参考曲を作り直すときの手順（「プリセット01」の再現で分かったこと）
+
+1. `transcribe.mjs` で区間ごとにテンポ・ベース・ドラム・**和音と上の声部**を書き出す。
+   パワーコードやベースだけ写すと、3 度・7 度（明るさ・切なさ）や、上で鳴り続けるアルペジオ・メロディーが抜けて
+   「合っているのに気分が上がらない」曲になる。`和音` と `上声` の行を必ず使う。
+2. 曲を組んで `render.mjs` で書き出し、`compare.mjs` で元の曲と比べる。
+   帯域の差（「中低域を 5 dB 上げる」などの直し方つき）、1 秒ごとの大きさの起伏の相関、ずれている時間帯が出る。
+3. 図（`--png`）で、和音の積み方・刻みの形・キックの太さを左右で見比べて直す。
 
 例：`examples/japan2070_bgm.json`（ドキュメンタリー動画の BGM。10 トラック・7 つの場面に合わせた構成。`*.gen.mjs` はそれを作るスクリプト）。
 
@@ -60,6 +71,7 @@ node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセッ�
   "swing": 0.15,                // 裏の 16 分を後ろにずらす（0〜0.5）
   "transpose": 0,               // 半音
   "strum": 0.02,                // 和音を下から順にずらして弾く（秒）
+  "double": true,               // 重ね録り：同じフレーズを 2 回弾き直して左右に振る（ギターが厚くなる）。{ "width": 0.85, "time": 0.008 } で調整
   "mute": false, "solo": false,
   "auto": { "volume": [[0, -12], [16, 0]], "pan": [[0, -0.5], [8, 0.5]] },  // 拍ごとの変化（dB は volume に足される）
   "clips": [ Clip, ... ]
@@ -75,9 +87,19 @@ node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセッ�
 { "at": 12, "sfx": { "preset": "riser", "length": 0.8 }, "gain": -4 }     // 効果音トラック
 ```
 
-- 音符：`[開始拍, 音, 長さ(拍), 強さ0〜1]`。`{ "t", "n", "d", "v" }` でも可。
+- 音符：`[開始拍, 音, 長さ(拍), 強さ0〜1, 奏法]`。`{ "t", "n", "d", "v", "pm": true }` でも可。
+  奏法 `"pm"` はブリッジミュート（手のひらで弦を押さえて「ズッ」と短く暗く刻む。エレキギター・ベース）。
+- リフ記法（`steps`）：ギターの刻みやベースラインを 1 行で書ける。1 マス = `step` 拍（既定 0.5 = 8 分）。
+
+  ```jsonc
+  { "at": 0, "steps": "F2> F2_ F2_ F2_ G#2> - A#2 C3 | F5:2 - - - . . . .", "voicing": "pow", "pm": false }
+  ```
+  音名・和音記号 … 鳴らす ／ `-` … 前の音を 1 マスのばす ／ `.` … 休み ／ `|` … 区切り（無視）。
+  後ろに付ける記号：`>` アクセント、`_` ブリッジミュート、`!` ミュートしない（`"pm": true` で全部ミュートのとき）。
+  `voicing`：1 音を和音に広げる。`pow`（1・5・8 度＝パワーコード）`pow5` `oct` `pow8` `fifth`、または半音の配列 `[0, 7, 12]`。
+  ピアノロールで開くと、ふつうの音符に広げて編集できる（保存すると音符として書き戻す）。
 - 音：`"C4"`（C4 = MIDI 60）`"F#3"` `"Bb2"`、MIDI 番号、`["C4","E4","G4"]`、和音記号 `"Am9:3"`（ルートを 3 オクターブ目に積む）`"C/E:3"`（分数コード）。
-  和音記号：`M m 7 M7 m7 mM7 m7b5 dim dim7 aug sus2 sus4 7sus4 6 m6 add9 madd9 9 M9 m9 11 m11 13 M13 m13 7b9 7#9 69 m69 5`
+  和音記号：`M m 7 M7 m7 mM7 m7b5 dim dim7 aug sus2 sus4 7sus4 6 m6 add9 madd9 9 M9 m9 11 m11 13 M13 m13 7b9 7#9 69 m69 5`（`5`・`pow` はパワーコード＝1・5・8 度）
 - `pattern`：`patterns` に書いた音符を使う（`len` はパターンの長さ）。同じパターンを使うクリップはまとめて変わる。
 - `repeat`：くり返し回数。`len`（拍）ごとにくり返す。
 - ドラムの譜面（`grid`）：1 文字 = `res` 拍（既定 0.25 = 16 分）。`X` 強 / `x` 中 / `o` 弱 / `g` ゴースト / `.` `-` 休み / `|` 区切り（読みやすさ用、無視される）。
@@ -89,8 +111,9 @@ node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセッ�
 | ピアノ・キー | piano, softpiano, epiano（ローズ風）, organ, bellkeys, chordstab |
 | マレット・ベル | marimba, vibraphone, glock, musicbox, kalimba, tubular, celesta |
 | 弦・プラック | guitar, nylon, harp, koto, pluck（シンセ）, pizz |
+| エレキギター | distgtr（歪み・リズム）, metalgtr（ハイゲインの刻み）, crunchgtr（軽い歪み）, cleangtr（クリーン）, leadgtr（伸びる単音・ビブラート） |
 | パッド・ストリングス | pad, darkpad, airpad, strings, choir, choiroo, glasspad |
-| ベース | subbass, synthbass, reese, bass808, fmbass, pluckbass, ebass（指弾き） |
+| ベース | subbass, synthbass, reese, bass808, fmbass, pluckbass, ebass（指弾き）, rockbass（ピック弾き） |
 | リード・ブラス | sawlead, squarelead, softlead, chip（8bit）, flute, brass, supersaw, theremin, whistle（口笛）, voxlead, synthbrass, edmlead |
 | オーケストラ・管楽器 | violin, cello, spiccato（短く刻む弦）, trumpet, horn, trombone, clarinet, oboe, sax, timpani, orchhit |
 | 和楽器・民族楽器 | shakuhachi（尺八）, shamisen（三味線）, hichiriki（篳篥）, sitar（koto は「弦」にあります） |
@@ -98,15 +121,21 @@ node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセッ�
 
 `lfo` に `"sync": "1/8"` を書くと、うねりが曲のテンポに合います（wobble・futurebass で使用）。
 
+エレキギターは「弦の物理モデル（ピックアップの位置つき）→ ギターアンプ＋キャビネット（`amp`）」で鳴らします。
+アンプのつまみだけ変えるなら `{ "preset": "distgtr", "amplifier": { "gain": 8, "cab": "2x12" } }`。
+アンプ付きのプリセットは `gain` がアンプの後ろの音量になります（歪み方は変わらない）。
+
 どのプリセットも、同じフレーズで -20 LUFS になるよう音量がそろえてあります。
 `{ "preset": "pad", "amp": { "a": 2 }, "filter": { "cutoff": 800 } }` のように一部だけ変えられます。
 音源の種類（`type`）：`synth`（減算）/ `fm` / `pluck`（弦の物理モデル）/ `partials`（倍音合成）。中身は `js/engine/presets.js` を参照。
 
 ## ドラム
 
-キット：`acoustic`（スタンダード）/ `808` / `house` / `lofi` / `cinematic` / `rock` / `trap` / `jazz`（ブラシ）/ `chip`（8bit）/ `taiko`（和太鼓）。
-パーツ：`kick kick808 sub snare clap rim snap hat ohat ride crash tom1 tom2 tom3 shaker tamb cowbell perc brush odaiko（大太鼓）shime（締太鼓）kane（鉦）hyoshigi（拍子木）`。
+キット：`acoustic`（スタンダード）/ `808` / `house` / `lofi` / `cinematic` / `rock` / `metal`（締まったツーバス・速いロック）/ `trap` / `jazz`（ブラシ）/ `chip`（8bit）/ `taiko`（和太鼓）。
+パーツ：`kick dkick（ツーバス用の短いキック）kick808 sub snare clap rim snap hat ohat ride bell（ライドのカップ）crash china tom1 tom2 tom3 shaker tamb cowbell perc brush odaiko（大太鼓）shime（締太鼓）kane（鉦）hyoshigi（拍子木）`。
 パーツごとの調整：`"tune": { "snare": { "tone": 0.3, "length": 0.8, "pitch": -2 } }`。
+キックは `sweep`（音程の下がり幅。0 で平ら、1 が標準）`click`（ビーターの「カチッ」dB）`body`（胴の「コッ」dB）`boom`（低い「ドゥ」dB）、
+スネアは `body`（胴）`crack`（芯の「パァン」）も調整できます。速いツーバスは `dkick` を 16 分で並べると、低音が団子になりません。
 オープンハイハットは次のハイハットで自動的に止まります（チョーク）。同じ音の連打も毎回わずかに変わります。
 
 ## エフェクト（fx）
@@ -121,6 +150,7 @@ node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセッ�
 | delay | `mix time("1/8d" か秒) feedback pingpong tone lowcut` |
 | chorus | `mix rate depth delay` |
 | dist | `drive(dB) kind(soft/tape/hard/fold) tone mix out` |
+| amp | ギターアンプ＋キャビネット：`gain(0〜10) voice(clean/crunch/hi/metal) tight(Hz) bass mid treble presence cab(4x12/2x12/1x12/none) out mix` |
 | filter | `kind(lp/hp/bp) freq q poles(2/4) mix` |
 | widen | `amount lowmono(Hz)` |
 | tremolo | `rate depth stereo` |

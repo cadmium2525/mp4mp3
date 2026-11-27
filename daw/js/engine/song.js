@@ -17,10 +17,63 @@ export const secPerBeat = (song) => 60 / (song.bpm || 120);
 const HIT = { X: 1, x: 0.8, o: 0.55, g: 0.35, '*': 0.8 };
 const REST = new Set(['.', '-', '_', ' ']);
 
-/** 音符の書き方をそろえる：[t, 音, 長さ, 強さ] / { t, n, d, v } → { t, n, d, v } */
+/** 奏法の指定 "pm"（ブリッジミュート）/ { pm: true } → { pm } */
+function artOf(a) {
+  if (!a) return null;
+  if (typeof a === 'string') return /\bpm\b/.test(a) ? { pm: true } : null;
+  return a.pm ? { pm: true } : null;
+}
+
+/** 音符の書き方をそろえる：[t, 音, 長さ, 強さ, 奏法?] / { t, n, d, v, pm? } → { t, n, d, v, art? } */
 function normNote(x) {
-  if (Array.isArray(x)) return { t: Number(x[0]), n: x[1], d: x[2] == null ? 1 : Number(x[2]), v: x[3] == null ? 0.8 : Number(x[3]) };
-  return { t: Number(x.t ?? 0), n: x.n ?? x.note ?? x.p, d: Number(x.d ?? x.len ?? 1), v: Number(x.v ?? x.vel ?? 0.8), ...(x.chord ? { n: x.chord } : {}) };
+  if (Array.isArray(x)) {
+    const art = artOf(x[4]);
+    return { t: Number(x[0]), n: x[1], d: x[2] == null ? 1 : Number(x[2]), v: x[3] == null ? 0.8 : Number(x[3]), ...(art ? { art } : {}) };
+  }
+  const art = artOf(x.art ?? (x.pm ? 'pm' : null));
+  return { t: Number(x.t ?? 0), n: x.n ?? x.note ?? x.p, d: Number(x.d ?? x.len ?? 1), v: Number(x.v ?? x.vel ?? 0.8), ...(x.chord ? { n: x.chord } : {}), ...(art ? { art } : {}) };
+}
+
+/* ---------- リフ記法（steps）：ギターの刻みやベースラインを 1 行で ---------- */
+// ボイシング：1 音を和音に広げる（ルートからの半音数）
+export const VOICINGS = { pow: [0, 7, 12], pow5: [0, 7], oct: [0, 12], pow8: [0, 12, 19], fifth: [0, 7, 12, 19], single: [0] };
+
+/**
+ * steps: "F2> F2_ F2_ F3 - C3 . G#2" のように、1 マス（step 拍、既定 0.5）ずつ音を並べる。
+ *   音名・数字・和音記号（"Am:3"）… その音を鳴らす　 - … 前の音を 1 マスのばす　 . … 休み　 | … 区切り（無視）
+ *   後ろに付ける記号：> アクセント（強く）／ _ ブリッジミュート ／ ! ミュートしない（clip の pm を打ち消す）
+ * clip（または pattern）側の設定：step, voicing（"pow" など・半音の配列）, pm（全部ミュート）, gate（音の長さの割合）。強さは clip の vel で
+ */
+export function stepsNotes(p) {
+  if (p.steps == null) return [];
+  const step = p.step != null ? noteValueSafe(p.step) : 0.5;
+  const src = Array.isArray(p.steps) ? p.steps.join(' ') : String(p.steps);
+  const toks = src.split(/\s+/).filter((x) => x && x !== '|');
+  const voicing = Array.isArray(p.voicing) ? p.voicing : p.voicing ? VOICINGS[p.voicing] : null;
+  if (p.voicing && !voicing) throw new Error(`ボイシング「${p.voicing}」はありません（${Object.keys(VOICINGS).join(', ')}）`);
+  const base = 0.82, gate = p.gate ?? 0.92;
+  const out = [];
+  let last = null;
+  toks.forEach((tok, k) => {
+    const t = k * step;
+    if (tok === '-' || tok === '~') { if (last) last.steps++; return; }
+    if (tok === '.' || tok === '_') { last = null; return; }
+    const m = /^(.*?)([>_!]*)$/.exec(tok);
+    const name = m[1], flags = m[2];
+    if (!name) throw new Error(`リフ記法が読めません: "${tok}"`);
+    const pm = flags.includes('_') || (p.pm && !flags.includes('!'));
+    const v = flags.includes('>') ? Math.min(1, base + 0.15) : base;
+    let n = /^-?\d+$/.test(name) ? Number(name) : name;
+    if (voicing && !String(n).includes(':')) { const r = noteToMidi(n); n = voicing.map((i) => r + i); }
+    last = { t, n, v, steps: 1, pm };
+    out.push(last);
+  });
+  return out.map((x) => ({ t: x.t, n: x.n, d: Math.max(0.01, x.steps * step * (x.pm ? Math.min(gate, p.pmGate ?? 0.7) : gate)), v: x.v, ...(x.pm ? { art: { pm: true } } : {}) }));
+}
+function noteValueSafe(v) {
+  if (typeof v === 'number') return v;
+  const m = /^(\d+)\/(\d+)$/.exec(String(v));
+  return m ? (4 * Number(m[1])) / Number(m[2]) : Number(v);
 }
 
 /** ドラムの譜面 { kick: "x...x...", ... } → 音符の列 */
@@ -45,6 +98,7 @@ function patternNotes(p) {
   if (!p) return [];
   const notes = (p.notes || []).map(normNote);
   if (p.grid) notes.push(...gridNotes(p.grid, p.res ?? 0.25));
+  if (p.steps != null) notes.push(...stepsNotes(p));
   return notes;
 }
 
@@ -125,6 +179,7 @@ export function toSamples(song, track, notes, sr = SR) {
         len: Math.max(1, Math.round(n.d * spb * (track.legato ?? 1))),
         m,
         v: Math.min(1, Math.max(0.05, n.v + dv)),
+        ...(n.art ? { art: n.art } : {}),
       });
     });
   }

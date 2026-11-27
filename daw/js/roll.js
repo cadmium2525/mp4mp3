@@ -4,7 +4,7 @@
 import { $, el, toast, seg } from './ui.js';
 import { S, commit } from './app.js';
 import { call, playBuffer, audio } from './player.js';
-import { beatsPerBar } from './engine/song.js';
+import { beatsPerBar, stepsNotes } from './engine/song.js';
 import { pitchesOf, midiToName, chordToMidi } from './engine/dsp.js';
 import { DRUM_NAMES } from './engine/sfx.js';
 import { trackType, clipLen } from './arrange.js';
@@ -12,7 +12,7 @@ import { trackType, clipLen } from './arrange.js';
 const KEYW = 46, RULER = 22, ROWH = 18;
 const LOW = 24, HIGH = 96; // C1〜C7
 const BLACK = new Set([1, 3, 6, 8, 10]);
-const DRUM_LABEL = { kick: 'キック', kick808: '808キック', sub: 'サブ', snare: 'スネア', clap: 'クラップ', rim: 'リム', snap: 'スナップ', hat: 'ハイハット', ohat: 'オープンHH', ride: 'ライド', crash: 'クラッシュ', tom1: 'タム高', tom2: 'タム中', tom3: 'タム低', shaker: 'シェイカー', tamb: 'タンバリン', cowbell: 'カウベル', perc: 'パーカッション', brush: 'ブラシ', odaiko: '大太鼓', shime: '締太鼓', kane: '鉦（かね）', hyoshigi: '拍子木' };
+const DRUM_LABEL = { kick: 'キック', dkick: 'ツーバス用キック', bell: 'ライドのカップ', china: 'チャイナ', kick808: '808キック', sub: 'サブ', snare: 'スネア', clap: 'クラップ', rim: 'リム', snap: 'スナップ', hat: 'ハイハット', ohat: 'オープンHH', ride: 'ライド', crash: 'クラッシュ', tom1: 'タム高', tom2: 'タム中', tom3: 'タム低', shaker: 'シェイカー', tamb: 'タンバリン', cowbell: 'カウベル', perc: 'パーカッション', brush: 'ブラシ', odaiko: '大太鼓', shime: '締太鼓', kane: '鉦（かね）', hyoshigi: '拍子木' };
 const CORE_DRUMS = ['kick', 'snare', 'clap', 'hat', 'ohat', 'crash'];
 
 /** 編集対象（パターンを使っていればパターン） */
@@ -37,10 +37,14 @@ function pianoRoll(ti, ci) {
   let len = tg.obj.len ?? clipLen(S.song, { ...tg.clip, repeat: 1 });
   // 音符を 1 音ずつに展開
   let notes = [];
+  const isPm = (a) => a === 'pm' || (a && typeof a === 'object' && a.pm) || (typeof a === 'string' && /\bpm\b/.test(a));
   for (const x of tg.obj.notes || []) {
-    const n = Array.isArray(x) ? { t: x[0], n: x[1], d: x[2] ?? 1, v: x[3] ?? 0.8 } : { t: x.t, n: x.n, d: x.d ?? 1, v: x.v ?? 0.8 };
-    for (const m of pitchesOf(n.n)) notes.push({ t: n.t, m, d: n.d, v: n.v });
+    const n = Array.isArray(x) ? { t: x[0], n: x[1], d: x[2] ?? 1, v: x[3] ?? 0.8, pm: isPm(x[4]) } : { t: x.t, n: x.n, d: x.d ?? 1, v: x.v ?? 0.8, pm: !!x.pm || isPm(x.art) };
+    for (const m of pitchesOf(n.n)) notes.push({ t: n.t, m, d: n.d, v: n.v, pm: n.pm });
   }
+  // リフ記法（steps）で書かれた音も、ふつうの音符に広げて編集する（保存すると音符として書き戻す）
+  const hadSteps = tg.obj.steps != null;
+  if (hadSteps) for (const n of stepsNotes(tg.obj)) for (const m of pitchesOf(n.n)) notes.push({ t: n.t, m, d: n.d, v: n.v, pm: !!n.art?.pm });
   let sel = new Set();
   let snap = 0.5, dur = 1, vel = 0.8, chordType = '', ppb = 56;
   const allMidi = notes.map((n) => n.m);
@@ -53,11 +57,12 @@ function pianoRoll(ti, ci) {
   wrap.append(cv, space);
 
   const save = () => {
-    const out = notes.slice().sort((a, b) => a.t - b.t || a.m - b.m).map((n) => [round(n.t), midiToName(n.m), round(n.d), round(n.v)]);
+    const out = notes.slice().sort((a, b) => a.t - b.t || a.m - b.m).map((n) => (n.pm ? [round(n.t), midiToName(n.m), round(n.d), round(n.v), 'pm'] : [round(n.t), midiToName(n.m), round(n.d), round(n.v)]));
     commit((s) => {
       const o = tg.kind === 'pattern' ? s.patterns[tg.clip.pattern] : s.tracks[ti].clips[ci];
       o.notes = out;
       o.len = len;
+      if (hadSteps) for (const k of ['steps', 'step', 'voicing', 'pm', 'gate', 'pmGate']) delete o[k];
     });
   };
   const close = () => { full.hidden = true; full.replaceChildren(); window.removeEventListener('resize', draw); };
@@ -80,6 +85,13 @@ function pianoRoll(ti, ci) {
     el('button', { class: 'btn sm', type: 'button', onclick: () => transpose(12) }, '↑ 1oct'),
     el('button', { class: 'btn sm', type: 'button', onclick: () => transpose(-12) }, '↓ 1oct'),
     el('button', { class: 'btn sm', type: 'button', onclick: () => { sel = sel.size === notes.length ? new Set() : new Set(notes); draw(); } }, '全選択'),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => {
+      if (!sel.size) return toast('音をタップして選んでください（ギターの刻みを「ズッ」と短く暗くします）');
+      const on = ![...sel].every((n) => n.pm);
+      for (const n of sel) n.pm = on;
+      save(); draw();
+      toast(on ? 'ブリッジミュートにしました（斜線の音）' : 'ブリッジミュートを外しました');
+    } }, 'ミュート刻み'),
     el('button', { class: 'btn sm danger', type: 'button', onclick: () => { if (!sel.size) return toast('音をタップして選んでください'); notes = notes.filter((n) => !sel.has(n)); sel.clear(); save(); draw(); } }, '削除'),
     el('button', { class: 'btn sm', type: 'button', onclick: () => { len += bpb; save(); draw(); } }, '＋1小節'),
     el('button', { class: 'btn sm', type: 'button', onclick: () => { if (len > bpb) { len -= bpb; notes = notes.filter((n) => n.t < len); save(); draw(); } } }, '−1小節'),
@@ -132,6 +144,7 @@ function pianoRoll(ti, ci) {
       const x = xOf(n.t), y = yOf(n.m), w = Math.max(4, n.d * ppb - 1);
       g.fillStyle = sel.has(n) ? '#ffcc33' : `rgba(61,220,151,${0.45 + n.v * 0.55})`;
       roundRect(g, x + 0.5, y + 1, w, ROWH - 2, 4); g.fill();
+      if (n.pm) { g.fillStyle = 'rgba(0,0,0,0.45)'; for (let k = 2; k < w - 2; k += 5) g.fillRect(x + k, y + 3, 2, ROWH - 6); }
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + w - 5, y + 4, 2, ROWH - 8);
     }
     g.restore();

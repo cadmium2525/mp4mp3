@@ -574,13 +574,20 @@ export function drum(name, o = {}, r = rng(1)) {
   const p = P(o), Ln = o.length || 1, tone = o.tone || 0, v = o.vel ?? 1;
   const vt = (f) => f * Math.pow(2, (v - 0.8) * 0.8 + tone * 0.8); // 強く叩くほど明るい
   switch (name) {
-    case 'kick': return { layers: [
-      { src: 'sine', freq: [[0, 160 * p * jit(r, 0.02)], [0.03, 72 * p, 'exp'], [0.3, 48 * p, 'exp']], amp: { a: 0.0006, h: 0.03, d: 0.38 * Ln }, drive: 4 + 6 * (o.punch ?? 0.5) },
-      { src: 'tri', freq: [[0, 1400 * p], [0.008, 300 * p, 'exp']], amp: { a: 0.0003, d: 0.016 }, gain: -2 + tone * 4 },
-      // ノック（胴の「コッ」。スマホでもキックが聞こえるように）
-      { src: 'sine', freq: [[0, 260 * p], [0.04, 160 * p, 'exp']], amp: { a: 0.0005, d: 0.06 }, drive: 6, gain: -6 },
-      { src: 'noise', filter: { type: 'bp', freq: vt(3800), q: 0.9 }, amp: { a: 0.0003, d: 0.008 }, gain: -4 + tone * 6 },
-    ], fx: [{ type: 'eq', bands: [{ type: 'hp', freq: 28 }, { type: 'peak', freq: 3500, gain: 3 + tone * 2, q: 1 }] }] };
+    case 'kick': {
+      // sweep：音程の下がり幅（0 で「ボッ」と平ら、1 が標準、2 で「ドゥン」）／ click：ビーターの「カチッ」（dB）／ body：胴の「コッ」（dB）／ boom：低い「ドゥ」（dB）
+      const sw = o.sweep ?? 1, ck = o.click ?? 0, bd = o.body ?? 0, boom = o.boom ?? 0;
+      const fMid = 72 * p, f0 = fMid * Math.pow(160 / 72, sw), f1 = fMid * Math.pow(48 / 72, Math.min(1.5, sw));
+      return { layers: [
+        { src: 'sine', freq: [[0, f0 * jit(r, 0.02)], [0.03, fMid, 'exp'], [0.3, f1, 'exp']], amp: { a: 0.0006, h: 0.03 * Math.min(1, Ln), d: 0.38 * Ln }, drive: 4 + 6 * (o.punch ?? 0.5), gain: boom },
+        { src: 'tri', freq: [[0, 1400 * p], [0.008, 300 * p, 'exp']], amp: { a: 0.0003, d: 0.016 }, gain: -2 + tone * 4 + ck * 0.5 },
+        // ノック（胴の「コッ」。スマホでもキックが聞こえるように）
+        { src: 'sine', freq: [[0, 260 * p], [0.04, 160 * p, 'exp']], amp: { a: 0.0005, d: 0.06 }, drive: 6, gain: -6 + bd },
+        { src: 'noise', filter: { type: 'bp', freq: vt(3800), q: 0.9 }, amp: { a: 0.0003, d: 0.008 }, gain: -4 + tone * 6 + ck },
+        // ビーターの芯（メタルのツーバスで粒が聞こえる「パチッ」）
+        ...(ck > 0 ? [{ src: 'noise', filter: { type: 'bp', freq: 2800 * p, q: 1.6 }, amp: { a: 0.0002, d: 0.004 }, gain: -10 + ck }] : []),
+      ], fx: [{ type: 'eq', bands: [{ type: 'hp', freq: 28 }, { type: 'peak', freq: 3500, gain: 3 + tone * 2, q: 1 }] }] };
+    }
     case 'kick808': return { layers: [
       { src: 'sine', freq: [[0, 125 * p], [0.05, 52 * p, 'exp'], [1.5, 47 * p, 'exp']], amp: { a: 0.0008, h: 0.05, d: 1.3 * Ln }, drive: 8 + 10 * (o.punch ?? 0.4) },
       { src: 'tri', freq: [[0, 900 * p], [0.01, 200 * p, 'exp']], amp: { a: 0.0003, d: 0.015 }, gain: -8 },
@@ -588,12 +595,17 @@ export function drum(name, o = {}, r = rng(1)) {
       { src: 'tri', freq: [[0, 250 * p], [0.05, 104 * p, 'exp'], [1.5, 94 * p, 'exp']], amp: { a: 0.001, h: 0.05, d: 0.8 * Ln }, drive: 10, gain: -12, lp: 1500 },
       { src: 'noise', filter: { type: 'bp', freq: vt(3000), q: 1 }, amp: { a: 0.0003, d: 0.006 }, gain: -8 },
     ], fx: [{ type: 'eq', bands: [{ type: 'hp', freq: 25 }] }] };
-    case 'snare': return { layers: [
-      { src: 'tri', freq: [[0, 340 * p * jit(r, 0.02)], [0.04, 200 * p, 'exp']], amp: { a: 0.0005, h: 0.005, d: 0.11 * Ln }, gain: -2 },
-      { src: 'sine', freq: [[0, 260 * p], [0.05, 180 * p, 'exp']], amp: { a: 0.0005, d: 0.16 * Ln }, gain: -6 },
-      { src: 'noise', width: 0.3, filter: { type: 'hp', freq: 1200 }, filter2: { type: 'lp', freq: vt(9500) * jit(r, 0.05) }, amp: { a: 0.0005, h: 0.004, d: 0.2 * Ln * jit(r, 0.05) }, gain: -1 },
-      { src: 'noise', filter: { type: 'bp', freq: vt(5000), q: 0.8 }, amp: { a: 0.0003, d: 0.012 }, gain: -6 },
-    ], fx: [{ type: 'transient', attack: 3 * (o.punch ?? 0.5) }, ...verb(o.space ?? 0, 0.5, 0.6)] };
+    case 'snare': {
+      // body：胴の「ドン」（dB）／ crack：スナッピーの芯「パァン」（1.5〜3kHz、dB）。ロックはどちらも上げる
+      const bd = o.body ?? 0, ck = o.crack ?? 0;
+      return { layers: [
+        { src: 'tri', freq: [[0, 340 * p * jit(r, 0.02)], [0.04, 200 * p, 'exp']], amp: { a: 0.0005, h: 0.005, d: 0.11 * Ln * (1 + bd * 0.05) }, gain: -2 + bd },
+        { src: 'sine', freq: [[0, 260 * p], [0.05, 180 * p, 'exp']], amp: { a: 0.0005, d: 0.16 * Ln }, gain: -6 + bd },
+        { src: 'noise', width: 0.3, filter: { type: 'hp', freq: 1200 }, filter2: { type: 'lp', freq: vt(9500) * jit(r, 0.05) }, amp: { a: 0.0005, h: 0.004, d: 0.2 * Ln * jit(r, 0.05) }, gain: -1 },
+        { src: 'noise', filter: { type: 'bp', freq: vt(5000), q: 0.8 }, amp: { a: 0.0003, d: 0.012 }, gain: -6 },
+        ...(ck > 0 ? [{ src: 'noise', filter: { type: 'bp', freq: 2200 * p, q: 0.9 }, amp: { a: 0.0004, h: 0.006, d: 0.09 * Ln }, gain: -9 + ck }] : []),
+      ], fx: [{ type: 'transient', attack: 3 * (o.punch ?? 0.5) }, ...verb(o.space ?? 0, 0.5, 0.6)] };
+    }
     case 'clap': {
       const b = [0, 0.009, 0.019, 0.028].map((x) => x * jit(r, 0.15));
       const ampPts = [[0, 0]];
@@ -614,6 +626,19 @@ export function drum(name, o = {}, r = rng(1)) {
       { src: 'noise', width: 0.9, filter: { type: 'hp', freq: 4000 }, filter2: { type: 'lp', freq: [[0, vt(15000)], [1.5, 7000, 'exp']] }, amp: { a: 0.0008, d: 1.9 * Ln }, gain: -2 },
       { src: 'noise', filter: { type: 'bp', freq: 3000, q: 1 }, amp: { a: 0.0005, d: 0.08 }, gain: -8 },
     ] };
+    // チャイナシンバル：「シャーン」より汚れた「ジャッ」。速いロックのアクセントに
+    case 'china': return { layers: [
+      { src: 'metal', freq: 540 * p, filter: { type: 'bp', freq: 4200, q: 0.7 }, amp: { a: 0.0004, d: 0.9 * Ln }, drive: 6, gain: -6 },
+      { src: 'noise', width: 0.9, filter: { type: 'hp', freq: 2500 }, filter2: { type: 'lp', freq: [[0, vt(12000)], [0.8, 6000, 'exp']] }, amp: { a: 0.0005, d: 1.0 * Ln }, gain: -3 },
+      { src: 'noise', filter: { type: 'bp', freq: 1800, q: 1.2 }, amp: { a: 0.0004, d: 0.15 }, gain: -7 },
+    ] };
+    // ライドのカップ（ベル）：「チーン」と抜ける
+    case 'bell': return { layers: [
+      { src: 'modal', freq: 2400 * p, modes: [[1, 0.9, 1], [1.53, 0.7, 0.7], [2.2, 0.5, 0.5], [2.9, 0.4, 0.3]], amp: { a: 0.0004, h: 0.05, d: 1.1 * Ln }, gain: -6 },
+      { src: 'metal', freq: 700 * p, filter: { type: 'bp', freq: vt(7000), q: 1.4 }, amp: { a: 0.0004, d: 0.5 * Ln }, gain: -10 },
+    ] };
+    // ツーバス用のキック：短く締まって、速い連打でも粒が立つ
+    case 'dkick': return drum('kick', { ...o, length: (o.length || 1) * 0.3, sweep: o.sweep ?? 0.35, click: o.click ?? 7, punch: o.punch ?? 0.7, boom: o.boom ?? -7, body: o.body ?? 2 }, r);
     case 'ride': return { layers: [
       { src: 'metal', freq: 600 * p, filter: { type: 'bp', freq: vt(6000), q: 1.2 }, amp: { a: 0.0005, d: 1.2 * Ln }, gain: -6 },
       { src: 'modal', freq: 3200 * p, modes: [[1, 0.6, 1], [1.48, 0.4, 0.6], [2.03, 0.3, 0.4]], amp: { a: 0.0005, h: 0.4, d: 0.4 }, gain: -18 },
@@ -678,7 +703,7 @@ export function drum(name, o = {}, r = rng(1)) {
   }
 }
 
-export const DRUM_NAMES = ['kick', 'kick808', 'snare', 'clap', 'rim', 'snap', 'hat', 'ohat', 'ride', 'crash', 'tom1', 'tom2', 'tom3', 'shaker', 'tamb', 'cowbell', 'perc', 'sub', 'brush', 'odaiko', 'shime', 'kane', 'hyoshigi'];
+export const DRUM_NAMES = ['kick', 'dkick', 'kick808', 'snare', 'clap', 'rim', 'snap', 'hat', 'ohat', 'ride', 'bell', 'crash', 'china', 'tom1', 'tom2', 'tom3', 'shaker', 'tamb', 'cowbell', 'perc', 'sub', 'brush', 'odaiko', 'shime', 'kane', 'hyoshigi'];
 
 /** プリセット名 + つまみ → 効果音の定義 */
 export function sfxFromPreset(spec) {

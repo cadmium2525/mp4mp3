@@ -9,6 +9,7 @@ export const INST_CATEGORIES = [
   { id: 'keys', label: 'ピアノ・キー' },
   { id: 'mallet', label: 'マレット・ベル' },
   { id: 'pluck', label: '弦・プラック' },
+  { id: 'egtr', label: 'エレキギター' },
   { id: 'pad', label: 'パッド・ストリングス' },
   { id: 'bass', label: 'ベース' },
   { id: 'lead', label: 'リード・ブラス' },
@@ -60,6 +61,25 @@ export const INST_PRESETS = {
   pluck: { cat: 'pluck', label: 'シンセプラック', type: 'synth', osc: [{ wave: 'saw', voices: 3, detune: 10 }, { wave: 'square', semi: 12, level: 0.3 }], filter: { cutoff: 500, env: 4.2, q: 1.2, keytrack: 0.6 }, fenv: { a: 0.001, d: 0.16, s: 0, r: 0.2 }, amp: { a: 0.001, d: 0.4, s: 0, r: 0.25 }, gain: -6 },
   ebass: { cat: 'bass', label: 'エレキベース（指弾き）', type: 'pluck', bright: 0.22, decay: 2.6, pick: 0.22, gain: 6, mono: true, release: 0.08,
     fx: [{ type: 'eq', bands: [{ type: 'hp', freq: 32 }, { type: 'lp', freq: 3500 }, { type: 'peak', freq: 700, gain: 2, q: 1 }] }, { type: 'comp', threshold: -18, ratio: 4, attack: 0.01, release: 0.12, makeup: 3 }] },
+
+  /* ---------- エレキギター（弦の物理モデル＋ピックアップ → ギターアンプ＋キャビネット） ----------
+     刻みは音符の奏法 "pm"（リフ記法では F2_）でブリッジミュート。パワーコードは "F5:2" か voicing: "pow"。
+     トラックに double: true を書くと、2 回弾き直して左右に振る「重ね録り」になる（壁のように厚くなる） */
+  distgtr: { cat: 'egtr', label: '歪みギター（リズム）', type: 'pluck', bright: 0.62, decay: 7, pick: 0.09, pickup: 0.1, release: 0.05, gain: 0, pmDecay: 0.14,
+    fx: [{ type: 'amp', voice: 'hi', gain: 6.5, tight: 120, bass: 1.5, mid: 0, treble: 0, presence: 0.5, cab: '4x12' }, { type: 'eq', bands: [{ type: 'hp', freq: 75, slope: 24 }, { type: 'peak', freq: 300, gain: 2.5, q: 0.8 }, { type: 'lp', freq: 8500 }] }] },
+  metalgtr: { cat: 'egtr', label: 'メタルギター（ハイゲインの刻み）', type: 'pluck', bright: 0.7, decay: 6, pick: 0.07, pickup: 0.08, release: 0.04, gain: 0, pmDecay: 0.11, pmBright: 0.5,
+    fx: [{ type: 'amp', voice: 'metal', gain: 7.5, tight: 150, bass: 2, mid: -1, treble: 1, presence: 3, cab: '4x12' }, { type: 'eq', bands: [{ type: 'hp', freq: 80, slope: 24 }, { type: 'lp', freq: 9000 }] }] },
+  crunchgtr: { cat: 'egtr', label: 'クランチギター（軽い歪み）', type: 'pluck', bright: 0.6, decay: 5, pick: 0.11, pickup: 0.13, release: 0.08, gain: 0, spread: 0.2,
+    fx: [{ type: 'amp', voice: 'crunch', gain: 5, bass: 0, mid: 1, treble: 1.5, presence: 1, cab: '2x12' }, { type: 'eq', bands: [{ type: 'hp', freq: 90 }] }] },
+  cleangtr: { cat: 'egtr', label: 'クリーンギター', type: 'pluck', bright: 0.58, decay: 4.5, pick: 0.12, pickup: 0.14, release: 0.12, gain: 0, spread: 0.3,
+    fx: [{ type: 'amp', voice: 'clean', gain: 3, bass: 0, mid: -1, treble: 2, presence: 1, cab: '2x12' }, { type: 'chorus', rate: 0.7, mix: 0.3 }, { type: 'eq', bands: [{ type: 'hp', freq: 90 }] }] },
+  leadgtr: { cat: 'egtr', role: 'lead', label: 'リードギター（伸びる単音）', type: 'pluck', bright: 0.66, decay: 12, pick: 0.1, pickup: 0.06, release: 0.12, gain: 0, mono: true,
+    vibrato: { rate: 5.6, depth: 0.35, delay: 0.3, fade: 0.35 },
+    fx: [{ type: 'amp', voice: 'hi', gain: 8, tight: 140, mid: 2, treble: 0, presence: 2, cab: '4x12' }, { type: 'eq', bands: [{ type: 'hp', freq: 150 }, { type: 'peak', freq: 1500, gain: 1.5, q: 0.8 }] },
+      { type: 'delay', time: '1/8d', feedback: 0.25, mix: 0.15, tone: 3500 }, { type: 'reverb', mode: 'hall', mix: 0.14 }] },
+  rockbass: { cat: 'bass', label: 'ロックベース（ピック弾き）', type: 'pluck', bright: 0.45, decay: 3.5, pick: 0.08, pickup: 0.18, gain: 6, mono: true, release: 0.06, pmDecay: 0.25,
+    fx: [{ type: 'amp', voice: 'crunch', gain: 1.8, tight: 30, bass: 3, mid: 0, treble: -2, cab: 'none' }, { type: 'eq', bands: [{ type: 'hp', freq: 30 }, { type: 'lowshelf', freq: 110, gain: 6 }, { type: 'peak', freq: 750, gain: -3, q: 0.8 }, { type: 'lp', freq: 3500 }] },
+      { type: 'comp', threshold: -20, ratio: 4, attack: 0.008, release: 0.12, makeup: 3 }] },
 
   /* ---------- パッド・ストリングス ---------- */
   pad: { cat: 'pad', label: 'あたたかいパッド', type: 'synth', osc: [{ wave: 'supersaw', detune: 16, voices: 7 }, { wave: 'saw', semi: -12, level: 0.35, voices: 2, detune: 8 }], filter: { cutoff: 1300, env: 0.8, q: 0.7, keytrack: 0.4 }, fenv: { a: 1.2, d: 2, s: 0.6, r: 1.5 }, amp: { a: 0.7, d: 1, s: 0.9, r: 1.6 }, gain: -12,
@@ -178,7 +198,7 @@ export const INST_PRESETS = {
 /* ---------- ドラム：パーツごとの基準のピーク（dBFS、強さ 1 のとき） ---------- */
 export const DRUM_PEAK = {
   kick: -6, kick808: -6, sub: -8, snare: -8, clap: -10, rim: -14, snap: -14, perc: -14,
-  hat: -17, ohat: -17, ride: -17, crash: -14, tom1: -9, tom2: -9, tom3: -8, tom: -9, shaker: -20, tamb: -18, cowbell: -16,
+  hat: -17, ohat: -17, ride: -17, bell: -17, crash: -14, china: -15, dkick: -11, tom1: -9, tom2: -9, tom3: -8, tom: -9, shaker: -20, tamb: -18, cowbell: -16,
   brush: -12, odaiko: -5, shime: -9, kane: -14, hyoshigi: -10,
 };
 
@@ -193,6 +213,8 @@ export const KITS = {
     fx: [{ type: 'eq', bands: [{ type: 'lp', freq: 7000 }, { type: 'peak', freq: 120, gain: 2, q: 1 }] }, { type: 'crush', bits: 12, rate: 2, mix: 0.4 }, { type: 'comp', threshold: -16, ratio: 3, attack: 0.01, release: 0.15, makeup: 2 }] },
   rock: { label: 'ロック', map: { kick: { punch: 1, tone: 0.3, length: 1.1 }, snare: { tone: 0.25, length: 1.3, space: 0.3, punch: 0.9 }, hat: { tone: 0.2 }, ohat: { length: 1.2 }, crash: { length: 1.2 }, tom1: { length: 1.2 }, tom2: { length: 1.2 }, tom3: { length: 1.3 } },
     fx: [{ type: 'comp', threshold: -16, ratio: 4, attack: 0.006, release: 0.1, makeup: 3 }, { type: 'dist', drive: 3, kind: 'tape', mix: 0.3 }] },
+  metal: { label: 'メタル・速いロック（締まったツーバス）', map: { kick: { punch: 0.8, tone: 0.5, length: 0.38, sweep: 0.3, click: 6, boom: -2, body: 1 }, dkick: { tone: 0.5 }, snare: { tone: 0.05, length: 1.15, space: 0.22, punch: 1, body: 3, crack: 5 }, hat: { tone: 0, gain: -2 }, ohat: { length: 1.1 }, ride: { length: 1.2, gain: -2 }, bell: { gain: -3 }, crash: { length: 1.3, gain: -1 }, china: { gain: -2 }, tom1: { length: 1.1 }, tom2: { length: 1.1 }, tom3: { length: 1.2 } },
+    fx: [{ type: 'transient', attack: 3, sustain: -2 }, { type: 'comp', threshold: -16, ratio: 4, attack: 0.004, release: 0.09, makeup: 3, mix: 0.6 }, { type: 'eq', bands: [{ type: 'hp', freq: 35 }, { type: 'peak', freq: 400, gain: -1.5, q: 1 }, { type: 'highshelf', freq: 7000, gain: -2 }] }] },
   trap: { label: 'トラップ', map: { kick: { piece: 'kick808', length: 1.3, punch: 0.7 }, snare: { tone: 0.5, length: 0.7, pitch: 2 }, clap: { space: 0.35, tone: 0.3 }, hat: { pitch: 5, tone: 0.7, length: 0.6 }, ohat: { pitch: 5, length: 0.6 }, rim: { pitch: 3 } },
     fx: [{ type: 'comp', threshold: -12, ratio: 3, attack: 0.004, release: 0.08, makeup: 2 }] },
   jazz: { label: 'ジャズ（ブラシ）', map: { kick: { punch: 0.2, tone: -0.6, length: 0.8 }, snare: { piece: 'brush' }, hat: { tone: -0.3, length: 0.8 }, ohat: { tone: -0.2 }, ride: { length: 1.3 }, crash: { tone: -0.2 } },
@@ -206,8 +228,11 @@ export const KITS = {
 
 /** 楽器の指定（名前 / { preset, ...上書き } / 完全な定義）を、音源に渡せる定義にする */
 /** プリセットの音量をそろえる補正（tools/audition.mjs --calibrate で計算した値）を足す */
-function leveled(name, p) {
-  return { ...p, gain: (p.gain ?? 0) + (LEVELS[name] ?? 0) };
+// ギターアンプ（歪み）を通すプリセットは、入力の音量を変えると歪み方が変わってしまうので、補正はアンプの後ろ（最後の gain）でする
+const ampPreset = (p) => (p.fx || []).some((f) => f.type === 'amp');
+function leveled(name, p, extra = 0) {
+  if (ampPreset(p)) return { ...p, fx: [...p.fx, { type: 'gain', db: (LEVELS[name] ?? 0) + extra }] };
+  return { ...p, gain: (p.gain ?? 0) + (LEVELS[name] ?? 0) + extra };
 }
 
 export function resolveInst(spec) {
@@ -220,10 +245,13 @@ export function resolveInst(spec) {
   if (spec.preset) {
     const p = INST_PRESETS[spec.preset];
     if (!p) throw new Error(`不明な楽器プリセット: ${spec.preset}`);
-    const out = leveled(spec.preset, p);
+    const out = leveled(spec.preset, p, ampPreset(p) ? spec.gain ?? 0 : 0);
     for (const [k, v] of Object.entries(spec)) {
       if (k === 'preset') continue;
-      if (k === 'gain') { out.gain += v; continue; } // gain は補正後の値に足す
+      if (k === 'gain') { if (!ampPreset(p)) out.gain += v; continue; } // gain は補正後の値に足す（アンプ付きは最後の音量に）
+      if (k === 'fx' && ampPreset(p)) { out.fx = [...v, out.fx[out.fx.length - 1]]; continue; }
+      // { preset: 'distgtr', amplifier: { gain: 8, cab: '2x12' } } でアンプのつまみだけ変える
+      if (k === 'amplifier') { out.fx = out.fx.map((f) => (f.type === 'amp' ? { ...f, ...v } : f)); continue; }
       // amp や filter などは中身だけ上書きできる
       out[k] = v && typeof v === 'object' && !Array.isArray(v) && p[k] && typeof p[k] === 'object' && !Array.isArray(p[k]) ? { ...p[k], ...v } : v;
     }
