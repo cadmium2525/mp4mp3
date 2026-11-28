@@ -11,13 +11,16 @@ node daw/tools/render.mjs song.json out.wav --mp3 out.mp3 --sheet sheet.png --re
 node daw/tools/render.mjs sfx.json  sfx.wav  --sheet sfx.png --report
 node daw/tools/analyze.mjs 参考曲.mp3 --sheet ref.png        # 手元の音声・動画を解析
 node daw/tools/audition.mjs inst|sfx 一覧.png                 # プリセットの総点検
-node daw/tools/transcribe.mjs 参考曲.mp3 --from 33 --bars 8   # 耳コピの下書き（和音・ベース・上の声部・ドラム譜）
+node daw/tools/transcribe.mjs 参考曲.mp3 --from 33 --bars 8   # 耳コピの下書き（拍子・和音・ベース・上の声部・ドラム譜）
 node daw/tools/compare.mjs 参考曲.mp3 作った曲.wav --png 比較.png  # 元の曲との聞き比べ（数値と図）
 ```
 
 ### 参考曲を作り直すときの手順（「プリセット01」の再現で分かったこと）
 
-1. `transcribe.mjs` で区間ごとにテンポ・ベース・ドラム・**和音と上の声部**を書き出す。
+1. `transcribe.mjs` で区間ごとにテンポ・**拍子**・ベース・ドラム・**和音と上の声部**を書き出す。
+   拍子は自動で 3/4 か 4/4 を判定する（僅差のときはそう表示するので、`--sig 3/4` と `--sig 4/4` の両方で出して、
+   リフが小節にきれいに収まる方を選ぶ）。拍子を取り違えると、リフの区切りも和音の位置も全部ずれる。
+   楽譜があるなら楽譜がいちばん確か。耳コピの結果は「楽譜のどこが録音でどう鳴っているか」の確認に使う。
    パワーコードやベースだけ写すと、3 度・7 度（明るさ・切なさ）や、上で鳴り続けるアルペジオ・メロディーが抜けて
    「合っているのに気分が上がらない」曲になる。`和音` と `上声` の行を必ず使う。
 2. 曲を組んで `render.mjs` で書き出し、`compare.mjs` で元の曲と比べる。

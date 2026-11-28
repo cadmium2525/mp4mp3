@@ -233,3 +233,64 @@ export function harmonyOf(bass, uppers, guess, from, to) {
   if (!ch.some((v) => v > 0)) return '—';
   return guess(ch, bc).name;
 }
+
+/**
+ * 拍子の推定：1 拍ごとの「響き（クロマ）＋打楽器のリズム」が、何拍おきに似ているかで 3 拍子か 4 拍子かを決める。
+ * リフやアルペジオは小節（または 2 小節）ごとにくり返すので、その周期が 3 の倍数か 4 の倍数かを見る。
+ * 戻り値 { beats: 3 | 4, score: { 3: .., 4: .. }, sim: { 2: .., 3: .., 4: .., 6: .., 8: .. } }
+ */
+export function meterGuess(x, sr, { bpm, t0 = 0, t1 = x.length / sr } = {}) {
+  const spb = 60 / bpm, N = 4096;
+  const nBeats = Math.floor((t1 - t0) / spb);
+  const { flux, hopSec } = onsetEnvelope(x.subarray(Math.max(0, Math.round(t0 * sr) - 2048), Math.min(x.length, Math.round(t1 * sr) + 4096)), sr);
+  const fOff = (Math.max(0, Math.round(t0 * sr) - 2048) / sr) - t0;
+  const feats = [];
+  for (let b = 0; b < nBeats; b++) {
+    const v = [];
+    for (let h = 0; h < 2; h++) {
+      const c = Math.round((t0 + (b + h * 0.5 + 0.25) * spb) * sr) - N / 2;
+      const mag = magnitude(x, c, N);
+      const ch = new Array(12).fill(0);
+      for (let k = Math.ceil((55 * N) / sr); k < (1500 * N) / sr; k++) {
+        const m = Math.round(69 + 12 * Math.log2((k * sr) / N / 440));
+        ch[((m % 12) + 12) % 12] += mag[k] * mag[k];
+      }
+      const nrm = Math.hypot(...ch) || 1;
+      v.push(...ch.map((q) => q / nrm));
+    }
+    // 16 分ごとの立ち上がり（4 つ）
+    const on = [];
+    for (let q = 0; q < 4; q++) {
+      const t = (b + q * 0.25) * spb - fOff, i = Math.round(t / hopSec);
+      let m = 0; for (let j = i - 2; j <= i + 2; j++) m = Math.max(m, flux[j] || 0);
+      on.push(m);
+    }
+    const on2 = Math.hypot(...on) || 1;
+    v.push(...on.map((q) => (q / on2) * 0.8));
+    feats.push(v);
+  }
+  const cos = (a, b) => { let s = 0, na = 0, nb = 0; for (let i = 0; i < a.length; i++) { s += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return s / Math.sqrt(na * nb || 1); };
+  const sim = {};
+  for (const L of [2, 3, 4, 6, 8]) { let s = 0, c = 0; for (let i = 0; i + L < feats.length; i++) { s += cos(feats[i], feats[i + L]); c++; } sim[L] = c ? Math.round((s / c) * 1000) / 1000 : 0; }
+  // 和音（低音）の変わり目：変わり目が小節の頭にそろう周期を探す
+  const low = [];
+  for (let b = 0; b < nBeats; b++) {
+    const mag = magnitude(x, Math.round((t0 + (b + 0.25) * spb) * sr) - N / 2, N);
+    const ch = new Array(12).fill(0);
+    for (let k = Math.ceil((40 * N) / sr); k < (330 * N) / sr; k++) { const m = Math.round(69 + 12 * Math.log2((k * sr) / N / 440)); ch[((m % 12) + 12) % 12] += mag[k] * mag[k]; }
+    low.push(ch);
+  }
+  const nov = low.map((c, b) => (b ? 1 - cos(c, low[b - 1]) : 0));
+  const contrast = (m) => {
+    let best = 0;
+    for (let p = 0; p < m; p++) {
+      let a = 0, na = 0, o = 0, no = 0;
+      nov.forEach((v, b) => { if (b === 0) return; if (b % m === p) { a += v; na++; } else { o += v; no++; } });
+      best = Math.max(best, a / Math.max(1, na) - o / Math.max(1, no));
+    }
+    return best;
+  };
+  const cn = { 3: contrast(3), 4: contrast(4) };
+  const score = { 3: Math.round((sim[3] + sim[6] + 2 * cn[3]) * 1000) / 1000, 4: Math.round((sim[4] + sim[8] + 2 * cn[4]) * 1000) / 1000 };
+  return { beats: score[3] > score[4] ? 3 : 4, score, sim, change: { 3: Math.round(cn[3] * 1000) / 1000, 4: Math.round(cn[4] * 1000) / 1000 } };
+}
