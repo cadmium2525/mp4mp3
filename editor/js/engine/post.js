@@ -163,7 +163,9 @@ void main(){ vec2 px = 1.0 / res; vec3 c = texture(src, uv).rgb; vec3 b = (textu
   o = vec4(c + (c - b) * k * 2.5, 1.0); }`,
   camera: `${HEAD} uniform vec2 pos; uniform float zoom; uniform float rot;
 void main(){ vec2 d = uv - 0.5; d.x *= res.x / res.y; float cs = cos(rot), sn = sin(rot); d = mat2(cs, -sn, sn, cs) * d / zoom; d.x *= res.y / res.x;
-  vec2 p = d + 0.5 + pos; vec2 m = abs(fract(p * 0.5) * 2.0 - 1.0); // はみ出した所は鏡写しで埋める
+  // はみ出した所は鏡写しで埋める（0〜1 はそのまま、1〜2 と -1〜0 は折り返す三角波）。
+  // 1.0 - を忘れると 0〜1 まで裏返り、画面が上下左右さかさま（180° 回転）になる
+  vec2 p = d + 0.5 + pos; vec2 m = 1.0 - abs(fract(p * 0.5) * 2.0 - 1.0);
   o = vec4(texture(src, m).rgb, 1.0); }`,
 };
 
@@ -225,7 +227,9 @@ function run(e, k, t, W, H, inT, outT) {
     case 'camera': {
       // キーフレーム（keys / to）で scale（ズーム）・x・y（移動）・rotation（回転）を動かす
       const m = withMotion({ scale: 1, x: 0, y: 0, rotation: 0, ...e }, t);
-      pass(program('p:camera', FS.camera), { ...u, zoom: Math.max(0.05, m.scale ?? 1), pos: [m.x || 0, -(m.y || 0)], rot: ((m.rotation || 0) * Math.PI) / 180 }, outT);
+      // 値が数でない（キーの書き方の間違いなど）と画面全体が映らなくなるので、そのときは動かさない
+      const fin = (v, d) => (Number.isFinite(v) ? v : d);
+      pass(program('p:camera', FS.camera), { ...u, zoom: Math.max(0.05, fin(m.scale, 1)), pos: [fin(m.x, 0), -fin(m.y, 0)], rot: (fin(m.rotation, 0) * Math.PI) / 180 }, outT);
       return;
     }
     default:

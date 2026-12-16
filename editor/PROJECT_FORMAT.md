@@ -357,7 +357,8 @@ Chromium が H.264 に対応していない環境では VP9/Opus で書き出さ
 `bloom`（光のにじみ：threshold radius）`grade`（色あい：preset = cinematic / warm / cool / vivid / fade / noir / dream / cyber / sepia）
 `chroma` `lens` `zoomblur` `dirblur`（angle）`tiltshift`（focus band）`shockwave`（cx cy。区間の長さで広がる）`ripple` `godrays`（cx cy）
 `lightleak` `scanlines` `vhs` `halftone` `pixelate` `kaleido`（sides）`mirror` `edge`（color）`duotone`（colorA colorB）`hue` `posterize` `invert` `sharpen`
-`camera`（カメラワーク：`keys` で `scale`（ズーム）`x` `y`（移動）`rotation` を動かす）
+`camera`（カメラワーク：`keys` で `scale`（ズーム）`x` `y`（移動）`rotation` を動かす。カメラが動く向きなので、`x` を増やすと絵は左へ、`y` を増やすと絵は上へ流れる。
+はみ出した所は鏡写しで埋まる。例 `"keys": [{ "t": 0, "scale": 1 }, { "t": 3, "scale": 1.3, "rotation": 5 }]`。キーは `{ "t": 秒, ... }` の形で書く）
 
 ## テキストの追加機能
 

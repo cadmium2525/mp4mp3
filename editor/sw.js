@@ -1,5 +1,5 @@
 /* つなぐ：オフラインでも開けるようにアプリ本体をキャッシュ（ネット優先） */
-const CACHE = 'tsunagu-v7';
+const CACHE = 'tsunagu-v8';
 const ASSETS = [
   './', 'index.html', 'css/editor.css', 'manifest.webmanifest',
   'js/app.js', 'js/player.js', 'js/timeline.js', 'js/store.js',

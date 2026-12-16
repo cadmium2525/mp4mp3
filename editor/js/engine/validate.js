@@ -170,6 +170,8 @@ export function validateProject(p) {
     enumOf(e.type, Object.keys(EFFECTS), `${path}.type`);
     timing(e, path, e.end);
     num(e.intensity, `${path}.intensity`, { min: 0, max: 1 });
+    // カメラワークは keys / to でズーム・移動・回転を動かす（書き方を間違えると画面が映らなくなるので確かめる）
+    if (e.type === 'camera') motion(e, path, isNum(e.start) && isNum(e.end) ? e.end - e.start : null);
   });
   (p.audios || []).forEach((a, i) => {
     const path = `audios[${i}]`;
