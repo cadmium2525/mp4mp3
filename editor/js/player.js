@@ -204,8 +204,10 @@ export class Player {
     const loop = () => {
       if (!this.playing) return;
       this.t = this.t0 + Math.max(0, this.ac.currentTime - this.ctxStart);
-      if (this.t >= this.duration) {
-        this.t = this.duration;
+      const stop = this.stopAt != null ? Math.min(this.stopAt, this.duration) : this.duration;
+      if (this.t >= stop) {
+        this.t = stop;
+        this.stopAt = null;
         this.pause();
         this.onTime(this.t);
         return;
@@ -218,7 +220,16 @@ export class Player {
     this.raf = requestAnimationFrame(loop);
   }
 
+  /** a 秒から b 秒までを再生して止まる（動きの確認用） */
+  playRange(a, b) {
+    this.pause();
+    this.seek(a);
+    this.stopAt = b;
+    this.play();
+  }
+
   pause() {
+    this.stopAt = null;
     if (!this.playing) return;
     this.playing = false;
     cancelAnimationFrame(this.raf);

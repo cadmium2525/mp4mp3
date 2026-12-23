@@ -48,6 +48,21 @@ export function autoSfx(project, { volume = 0.5, density = 1 } = {}) {
       for (let i = 0; i < n; i += 2) add(t.start + i / cps, { preset: 'type', seed: 1 + (i % 7), tone: -0.1 }, 0.45, 'タイプ音');
       continue;
     }
+    // 1 文字ずつの出かた：文字が出るたびに小さな音（多すぎないよう間引く）
+    const CHAR_SFX = { charpop: 'pop', charzoom: 'tap', chardrop: 'pyon', charspin: 'swish', charflip: 'page', charslide: 'swipe', charrise: 'tap', charfade: null, scramble: 'scan' };
+    if (t.anim in CHAR_SFX) {
+      const pr = CHAR_SFX[t.anim];
+      if (!pr) continue;
+      if (t.anim === 'scramble') { add(t.start, { preset: 'scan', length: 0.7 }, 0.45, '解読の出現'); continue; }
+      const n = Math.min(24, [...String(t.text)].filter((c) => c.trim()).length);
+      const gap = t.charDelay ?? Math.min(0.09, Math.max(0.025, 0.6 / Math.max(1, n - 1)));
+      const step = Math.max(1, Math.ceil(0.08 / Math.max(0.01, gap))); // 0.08 秒より細かくは鳴らさない
+      for (let i = 0, k = 0; i < n; i += step, k++) add(t.start + i * gap, { preset: pr, pitch: PENTA[k % PENTA.length], seed: 1 + k }, 0.4, '1文字ずつの出現');
+      continue;
+    }
+    if (t.anim === 'stamp') { add(t.start + 0.15, { preset: 'jan', length: 0.6 }, 0.7, 'ドン！の出現'); continue; }
+    if (t.anim === 'zoom') { add(t.start, { preset: 'whoosh', length: 0.5, punch: 0.4 }, 0.5, 'ズームの出現'); continue; }
+    if (t.anim === 'drop') { add(t.start + 0.25, { preset: 'boing', length: 0.5 }, 0.5, '落ちて弾む出現'); continue; }
     if (t.anim === 'pop' || t.anim === 'slide') {
       if (t.start - lastPop > 2.5) pop = 0;
       lastPop = t.start;

@@ -86,7 +86,12 @@
 | `stroke` / `strokeWidth` | スタイルによる | ふちの色と太さ（文字サイズに対する割合、0.15〜0.25 が目安。`null` でなし） |
 | `bg` | `null` | 背景の帯の色（例 `"rgba(0,0,0,0.6)"`） |
 | `shadow` | false | ぼかし影 |
-| `anim` | `pop` | 出かた：`none` / `fade` / `pop` / `slide` / `typewriter` |
+| `anim` | `pop` | 出かた：`none` / `fade` / `pop` / `slide` / `zoom` / `stamp`（ドン！）/ `drop`（落ちて弾む）/ `typewriter`、1 文字ずつ：`charpop` / `charzoom` / `charfade` / `charrise` / `chardrop` / `charspin` / `charflip` / `charslide` / `scramble`（解読） |
+| `exit` | `fade`（anim がなしなら `none`） | 消えかた：`none` / `fade` / `pop`（縮む）/ `zoom`（広がる）/ `slide`（下へ）、1 文字ずつ：`charfade` / `charzoom` / `chardrop` / `charrise` |
+| `loop` | `none` | ずっと続く動き：`pulse` / `float` / `swing` / `shake` / `blink`、1 文字ずつ：`wave` / `bounce` / `jitter` / `rainbow` |
+| `charDelay` / `charDur` / `charOrder` | 自動 / 0.45 / `start` | 1 文字ずつの間隔（秒）・1 文字の動きの長さ（秒）・順番（`start` / `end` / `center` / `edges` / `random`） |
+| `spacing` / `lineHeight` | 0 / 1.28 | 字間（文字の大きさに対する割合）・行間（倍率） |
+| `karaoke` | なし | カラオケ風に色を塗り替える：`true` か `{ "color": "#ffe14d", "dur": 秒, "delay": 秒 }` |
 | `opacity` / `rotation` / `scale` | 1 / 0 / 1 | 不透明度・回転（度）・拡大率 |
 | `strokes` | なし | 追加のふち `[{ "color": "#111", "width": 0.24 }]`（二重・三重ふち。太い順に重なる） |
 | `glow` | なし | 光彩 `{ "color": "#ff2bd6", "size": 0.5 }`（size は文字の大きさに対する割合） |
@@ -364,6 +369,9 @@ Chromium が H.264 に対応していない環境では VP9/Opus で書き出さ
 
 - `"count": { "from": 0, "to": 12800, "dur": 2, "decimals": 0 }`：数字が増えていく。`text` の `{n}` が数字に置き換わる（例 `"売上 {n} 万円"`）
 - `"anim": "typewriter"` に `"typeSpeed": 14`（1 秒あたりの文字数）と `"cursor": true`（カーソル）
+- ロゴやタイトルを 1 文字ずつ動かすときも、文字を分けて置く必要はありません。1 つのテキストのまま
+  `{ "text": "TSUNAGU", "anim": "charzoom", "exit": "chardrop", "charOrder": "center", "spacing": 0.08 }` のように書きます
+- `animOut`（古い書き方）は `exit` に置き換わりました（`true` = `fade`、`false` = `none` として読みます）
 - `"align": "left" | "right"`、`"font": "mono"`（等幅）/ `"thin"`（細字）
 
 ## 音：かなでるのエンジンで作る（素材ファイル不要）

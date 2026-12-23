@@ -6,9 +6,10 @@ import { TRANSITIONS, TEXT_STYLES } from './project.js';
 import { SHAPES, EFFECTS, EASINGS, ANIM_PROPS, GRADIENTS } from './fx.js';
 import './post.js'; // 仕上げエフェクトを EFFECTS に登録
 import { GENS, PALETTES, BLENDS } from './gens/index.js';
+import { TEXT_ANIMS, TEXT_EXITS, TEXT_LOOPS, CHAR_ORDERS } from './text.js';
 import './gens/all.js';
 
-const ANIM_TEXT = ['none', 'fade', 'pop', 'slide', 'typewriter'];
+const ANIM_TEXT = Object.keys(TEXT_ANIMS);
 const ANIM_SHAPE = ['none', 'fade', 'pop', 'slide', 'spin', 'wipe'];
 const LOOPS = ['none', 'pulse', 'float', 'spin', 'blink', 'shake'];
 const FONTS = ['gothic', 'rounded', 'mincho', 'mono', 'thin'];
@@ -20,7 +21,7 @@ const KEYS = {
   motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
   media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'gen'],
   clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'fit', 'zoom', 'x', 'y', 'kenburns', 'filter', 'transition', 'cutout'],
-  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react'],
+  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react'],
   shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease'],
   overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'x', 'y', 'w', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout'],
   gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
@@ -111,6 +112,17 @@ export function validateProject(p) {
     enumOf(t.style, Object.keys(TEXT_STYLES), `${path}.style`);
     enumOf(t.font, FONTS, `${path}.font`);
     enumOf(t.anim, ANIM_TEXT, `${path}.anim`);
+    enumOf(t.exit, Object.keys(TEXT_EXITS), `${path}.exit`);
+    enumOf(t.loop, Object.keys(TEXT_LOOPS), `${path}.loop`);
+    enumOf(t.charOrder, Object.keys(CHAR_ORDERS), `${path}.charOrder`);
+    num(t.charDelay, `${path}.charDelay`, { min: 0, max: 2 });
+    num(t.charDur, `${path}.charDur`, { min: 0.05, max: 3 });
+    num(t.spacing, `${path}.spacing`, { min: -0.3, max: 2 });
+    num(t.lineHeight, `${path}.lineHeight`, { min: 0.6, max: 3 });
+    if (t.karaoke != null && t.karaoke !== false && t.karaoke !== true) {
+      if (typeof t.karaoke !== 'object') err(`${path}.karaoke`, 'true か { "color": "#ffe14d", "dur": 秒, "delay": 秒 } で指定してください');
+      else { color(t.karaoke.color, `${path}.karaoke.color`); num(t.karaoke.dur, `${path}.karaoke.dur`, { min: 0.1 }); num(t.karaoke.delay, `${path}.karaoke.delay`, { min: 0 }); }
+    }
     color(t.color, `${path}.color`);
     color(t.bg, `${path}.bg`);
     num(t.size, `${path}.size`, { min: 0.01, max: 0.5 });

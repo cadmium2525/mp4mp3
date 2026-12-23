@@ -5,6 +5,7 @@ import {
 import { MediaLibrary } from './engine/media.js';
 import { exportVideo, outputSize, supportedCodecs, QUALITIES } from './engine/exporter.js';
 import { drawText, measureText, loadFonts, overlayBox } from './engine/render.js';
+import { TEXT_ANIMS, TEXT_EXITS, TEXT_LOOPS, CHAR_ORDERS, exitOf } from './engine/text.js';
 import { SHAPES, EFFECTS, drawShape, shapeBox, withMotion, keyStates, itemEnd, ANIM_PROPS, GRADIENTS } from './engine/fx.js';
 import { loadCutout, cutoutReady } from './engine/cutout.js';
 import { validateProject } from './engine/validate.js';
@@ -62,6 +63,7 @@ const ICONS = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
   pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
   mp: '<path d="M4 17c3-9 6 4 9-4s5-3 7-5"/><circle cx="20" cy="8" r="1.5"/><path d="M4 21h16"/>',
+  anim: '<path d="M4 17l4-9 4 6 3-4 5 7"/><path d="M4 20h16"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
@@ -399,7 +401,14 @@ class App {
         splitMotion(tx, b, t);
         // Motion Prompt の要素は、分割した後半も動きの続きから再生する
         if (sel.type === 'motion') b.offset = (tx.offset || 0) + (t - tx.start) * (tx.speed || 1);
-        if ('anim' in tx) {
+        if (sel.type === 'text') {
+          // 前半は消えずに、後半は出現アニメなしでつなぐ（消えかたは後半へ引き継ぐ）
+          b.exit = exitOf(tx);
+          delete b.animOut;
+          b.anim = 'none';
+          tx.exit = 'none';
+          delete tx.animOut;
+        } else if ('anim' in tx) {
           // 前半は消えずに、後半は出現アニメなしでつなぐ
           b.animOut = tx.animOut ?? tx.anim !== 'none';
           b.anim = 'none';
@@ -595,6 +604,7 @@ class App {
       tool('del', '削除', () => this.deleteSelected(), 'danger');
     } else if (sel.type === 'text') {
       tool('edit', '編集', () => this.openInspector());
+      tool('anim', '動き', () => this.openInspector('motion'));
       tool('split', '分割', () => this.splitAtPlayhead());
       tool('dup', '複製', () => this.duplicateSelected());
       tool('del', '削除', () => this.deleteSelected(), 'danger');
@@ -632,6 +642,12 @@ class App {
     $('#sheetTitle').textContent = title;
     const body = $('#sheetBody');
     body.textContent = '';
+    // 条件つきの部品（cond ? 部品 : null）をそのまま並べられるように、null / false は飛ばす（そのままだと「null」と表示される）
+    if (!body.appendSkipsNull) {
+      const append = body.append.bind(body);
+      body.append = (...els) => append(...els.filter((x) => x != null && x !== false));
+      body.appendSkipsNull = true;
+    }
     sheet.classList.toggle('tall', tall);
     sheet.hidden = false;
     build(body);
@@ -724,7 +740,7 @@ class App {
     const item = this.findItem(sel.type, sel.id);
     if (!item) return;
     if (sel.type === 'clip') this.#clipSheet(item, section);
-    if (sel.type === 'text') this.#textSheet(item);
+    if (sel.type === 'text') (section === 'motion' ? this.#textMotionSheet(item) : this.#textSheet(item));
     if (sel.type === 'audio') this.#audioSheet(item);
     if (sel.type === 'shape') this.#shapeSheet(item);
     if (sel.type === 'effect') this.#effectSheet(item);
@@ -839,7 +855,9 @@ class App {
           tx.strokes = v === 'double' ? [{ color: '#111111', width: (tx.strokeWidth || 0.12) * 2 }] : null;
           if (v === 'double' && !(tx.strokeWidth > 0)) { tx.stroke = '#ffffff'; tx.strokeWidth = 0.12; }
         }),
-        this.seg('出かた', [['none', 'なし'], ['fade', 'フェード'], ['pop', 'ポップ'], ['slide', 'スライド'], ['typewriter', 'タイプ']], tx.anim, (v) => { tx.anim = v; }),
+        h('div', { class: 'sec' },
+          h('div', { class: 'lbl' }, h('span', {}, '動き'), h('output', {}, this.#textMotionSummary(tx))),
+          h('button', { class: 'btn wide', type: 'button', onclick: () => { this.closeSheet(); this.openInspector('motion'); } }, '出かた・消えかた・ずっと続く動き・字間・カラオケ…')),
         this.slider('回転', this.cur(tx).rotation || 0, -180, 180, 1, (v) => `${Math.round(v)}°`, (v) => { this.kfTarget(tx).rotation = v; }),
         ...this.#threeDSection(tx),
         this.#motionSeg(tx, null, () => { this.closeSheet(); this.openInspector(); }),
@@ -854,6 +872,93 @@ class App {
       // 表示時間外なら、文字が見える位置へ移動
       if (this.player.t < tx.start || this.player.t >= tx.end) this.player.seek(tx.start + Math.min(0.5, (tx.end - tx.start) / 2));
     }, { tall: false });
+  }
+
+  /** 文字の動きのまとめ（シートの見出し用） */
+  #textMotionSummary(tx) {
+    const parts = [];
+    const a = TEXT_ANIMS[tx.anim];
+    if (a && tx.anim !== 'none') parts.push((a.chars ? '1文字ずつ' : '') + a.label);
+    const ex = exitOf(tx);
+    if (ex !== 'none' && ex !== 'fade') parts.push('消え：' + (TEXT_EXITS[ex]?.chars ? '1文字ずつ' : '') + (TEXT_EXITS[ex]?.label || ex));
+    if (tx.loop && tx.loop !== 'none') parts.push(TEXT_LOOPS[tx.loop]?.label || tx.loop);
+    if (tx.karaoke) parts.push('カラオケ');
+    return parts.join('・') || 'なし';
+  }
+
+  /** 選べるボタンを「全体」「1文字ずつ」の段に分けて並べる（選択は全体で 1 つ） */
+  segGroups(label, groups, value, apply) {
+    const all = [];
+    const wrap = h('div', {});
+    for (const [title, options] of groups) {
+      const row = h('div', { class: 'seg' });
+      for (const [v, text] of options) {
+        const b = h('button', { type: 'button', class: v === value ? 'on' : '' }, text);
+        b.addEventListener('click', () => {
+          for (const x of all) x.classList.remove('on');
+          b.classList.add('on');
+          this.change(() => apply(v));
+        });
+        all.push(b);
+        row.append(b);
+      }
+      if (title) wrap.append(h('div', { class: 'sublbl' }, title));
+      wrap.append(row);
+    }
+    return h('div', { class: 'sec' }, label ? h('div', { class: 'lbl' }, h('span', {}, label)) : null, wrap);
+  }
+
+  #textMotionSheet(tx) {
+    const reopen = () => { this.closeSheet(); this.openInspector('motion'); };
+    const preview = () => this.player.playRange(tx.start, Math.min(tx.end, tx.start + 4));
+    const split = (defs) => [
+      ['全体', Object.entries(defs).filter(([, d]) => !d.chars).map(([k, d]) => [k, d.label])],
+      ['1文字ずつ', Object.entries(defs).filter(([, d]) => d.chars).map(([k, d]) => [k, d.label])],
+    ];
+    const isChars = !!TEXT_ANIMS[tx.anim]?.chars;
+    // よく使う組み合わせ
+    const PRESETS = [
+      ['logo', 'ロゴ登場', { anim: 'charzoom', exit: 'charzoom', loop: 'none', charOrder: 'start' }],
+      ['stamp', 'ドン！と強調', { anim: 'stamp', exit: 'pop', loop: 'none' }],
+      ['soft', 'ふわっと字幕', { anim: 'fade', exit: 'fade', loop: 'none' }],
+      ['hop', '1文字ずつ跳ねる', { anim: 'charpop', exit: 'charfade', loop: 'wave' }],
+      ['cyber', '解読', { anim: 'scramble', exit: 'charfade', loop: 'none' }],
+      ['rain', '落ちてきて落ちる', { anim: 'chardrop', exit: 'chardrop', loop: 'none' }],
+      ['rise', '下から順に', { anim: 'charrise', exit: 'charrise', loop: 'none' }],
+      ['neon', 'ネオンの点滅', { anim: 'fade', exit: 'fade', loop: 'blink' }],
+      ['party', '虹色ぷるぷる', { anim: 'charpop', exit: 'charzoom', loop: 'rainbow' }],
+    ];
+    this.openSheet('文字の動き', (body) => {
+      const add = (...els) => body.append(...els.filter(Boolean));
+      add(
+        this.seg('おすすめの組み合わせ', PRESETS.map(([k, l]) => [k, l]), null, (k) => {
+          const pr = PRESETS.find((x) => x[0] === k)[2];
+          Object.assign(tx, pr);
+          delete tx.animOut;
+          setTimeout(() => { reopen(); preview(); });
+        }),
+        this.segGroups('出かた', split(TEXT_ANIMS), tx.anim || 'none', (v) => { tx.anim = v; setTimeout(() => { reopen(); preview(); }); }),
+        isChars ? this.slider('文字の間隔（1文字ごとの遅れ）', tx.charDelay ?? 0.06, 0, 0.3, 0.005, (v) => `${v.toFixed(3)}秒`, (v) => { tx.charDelay = v; }) : null,
+        isChars ? this.slider('1文字の動きの長さ', tx.charDur ?? 0.45, 0.1, 1.5, 0.05, (v) => `${v.toFixed(2)}秒`, (v) => { tx.charDur = v; }) : null,
+        isChars ? this.seg('順番', Object.entries(CHAR_ORDERS), tx.charOrder || 'start', (v) => { tx.charOrder = v; setTimeout(preview); }) : null,
+        this.segGroups('消えかた', split(TEXT_EXITS), exitOf(tx), (v) => {
+          tx.exit = v;
+          delete tx.animOut;
+          setTimeout(() => this.player.playRange(Math.max(tx.start, tx.end - 1.2), tx.end + 0.05));
+        }),
+        this.segGroups('ずっと続く動き', split(TEXT_LOOPS), tx.loop || 'none', (v) => { tx.loop = v; setTimeout(preview); }),
+        this.slider('字間', tx.spacing ?? 0, -0.1, 0.8, 0.01, (v) => `${Math.round(v * 100)}`, (v) => { tx.spacing = v; }),
+        this.slider('行間', tx.lineHeight ?? 1.28, 0.9, 2.4, 0.02, (v) => `${v.toFixed(2)}`, (v) => { tx.lineHeight = v; }),
+        this.toggle('カラオケ（読む速さで色を塗り替える）', !!tx.karaoke, (v) => { tx.karaoke = v ? { color: '#ffe14d' } : null; setTimeout(() => { reopen(); preview(); }); }),
+        tx.karaoke ? this.swatches('塗り替える色', ['#ffe14d', '#ff4f8b', '#4fc3ff', '#5fe08a', '#ff7a3d', '#ffffff', 'gradient:gold', 'gradient:rainbow'], tx.karaoke.color || '#ffe14d', (v) => { tx.karaoke = { ...(typeof tx.karaoke === 'object' ? tx.karaoke : {}), color: v }; }) : null,
+        tx.karaoke ? this.slider('塗り終わるまで', tx.karaoke.dur ?? Math.max(0.5, tx.end - tx.start - 0.4), 0.3, Math.max(1, tx.end - tx.start), 0.1, (v) => `${v.toFixed(1)}秒`, (v) => { tx.karaoke = { ...(typeof tx.karaoke === 'object' ? tx.karaoke : {}), dur: v }; }) : null,
+        h('div', { class: 'sec' }, h('div', { class: 'row-btns' },
+          h('button', { class: 'btn primary', type: 'button', onclick: preview }, '▶ 動きを確認'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.openInspector(); } }, '文字・色・大きさ…'))),
+        h('p', { class: 'note' }, '「1文字ずつ」は、ロゴやタイトルを1文字ずつ時間差で登場させます（文字を分けて置かなくても、1つのテキストのままで動きます）。'),
+      );
+      this.#seekInto(tx);
+    });
   }
 
   #audioSheet(a) {
