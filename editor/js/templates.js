@@ -20,7 +20,10 @@ const plain = (o = {}) => ({ style: 'title', font: 'gothic', color: '#ffffff', s
 
 /*
  * build(f, G) → { texts, shapes, effects, sfx: [[効果音, 秒, 音量]] }
- * f：入力欄の文字。G：{ W, H, P: 縦長, FW / FH: 画面の幅・高さ（短い辺 = 1）, px / py: 短い辺の割合 → 画面の割合, measure(文字) → 幅（短い辺 = 1） }
+ * f：入力欄の文字。G：{ W, H, P: 縦長, FW / FH: 画面の幅・高さ（短い辺 = 1）, px / py: 短い辺の割合 → 画面の割合,
+ *   measure(文字) → 1 行に並べたときの幅（短い辺 = 1）, fit(文字, 幅) → 幅に収まるように size を小さくした文字,
+ *   lines(文字) → 画面に置いたときの行数（とても長いと、縮めきれずに折り返す）, half(文字) → 高さの半分（短い辺 = 1） }
+ * 長い文字を入れても画面からはみ出さないように、決まった枠に入れる文字は fit で縮める（それ以外も最後に画面の幅で縮める）
  * 時刻（start / end / keys の t）はテンプレートの頭からの秒
  */
 export const TEMPLATES = [
@@ -29,13 +32,15 @@ export const TEMPLATES = [
     id: 'open-simple', cat: 'open', label: 'シンプル', dur: 4,
     fields: [['title', 'タイトル', 'タイトル'], ['sub', 'サブタイトル', 'サブタイトル']],
     build: (f, G) => {
-      const size = G.P ? 0.12 : 0.1, y = 0.45;
+      const title = G.fit({ ...st('title'), text: f.title, size: G.P ? 0.12 : 0.1 }, G.FW * 0.88), size = title.size, y = 0.45;
+      // 下半分の高さ（とても長くて 2 行になったときも、下線とサブタイトルが重ならないように）
+      const half = size * (0.62 + 0.64 * (G.lines(title) - 1));
       return {
         texts: [
-          { ...st('title'), text: f.title, size, y, anim: 'charrise', exit: 'charfade', start: 0, end: 4, main: true },
-          { ...st('title'), text: f.sub, size: 0.042, y: y + G.py(size * 0.62 + 0.075), color: '#f2f2f2', spacing: 0.15, anim: 'fade', exit: 'fade', start: 0.5, end: 4 },
+          { ...title, y, anim: 'charrise', exit: 'charfade', start: 0, end: 4, main: true },
+          { ...G.fit({ ...st('title'), text: f.sub, size: 0.042, spacing: 0.15 }, G.FW * 0.88), y: y + G.py(half + 0.075), color: '#f2f2f2', anim: 'fade', exit: 'fade', start: 0.5, end: 4 },
         ],
-        shapes: [{ kind: 'rect', x: 0.5, y: y + G.py(size * 0.62 + 0.012), w: Math.min(G.FW * 0.7, Math.max(0.3, G.measure({ ...st('title'), text: f.title, size }) * 0.8)), h: 0.006, fill: '#ffffff', anim: 'wipe', start: 0.25, end: 4 }],
+        shapes: [{ kind: 'rect', x: 0.5, y: y + G.py(half + 0.012), w: Math.min(G.FW * 0.7, Math.max(0.3, Math.min(G.measure(title), G.FW * 0.9) * 0.8)), h: 0.006, fill: '#ffffff', anim: 'wipe', start: 0.25, end: 4 }],
         sfx: [['whoosh', 0, 0.55]],
       };
     },
@@ -45,7 +50,7 @@ export const TEMPLATES = [
     fields: [['title', 'タイトル', 'はじまるよ!']],
     build: (f, G) => ({
       shapes: [{ kind: 'burst', x: 0.5, y: 0.5, w: 0.86, h: 0.86, fill: '#ff4f8b', anim: 'pop', loop: 'spin', start: 0, end: 3.5 }],
-      texts: [{ ...st('pop3d'), text: f.title, size: G.P ? 0.13 : 0.12, y: 0.5, anim: 'charpop', exit: 'charzoom', loop: 'bounce', start: 0.1, end: 3.5, main: true }],
+      texts: [{ ...G.fit({ ...st('pop3d'), text: f.title, size: G.P ? 0.13 : 0.12 }, G.FW * 0.88), y: 0.5, anim: 'charpop', exit: 'charzoom', loop: 'bounce', start: 0.1, end: 3.5, main: true }],
       effects: [{ type: 'confetti', start: 0.3, end: 3.5, intensity: 0.7 }],
       sfx: [['jajan', 0.05, 0.55]],
     }),
@@ -53,26 +58,34 @@ export const TEMPLATES = [
   {
     id: 'open-cinema', cat: 'open', label: 'シネマ', dur: 5,
     fields: [['title', 'タイトル', 'ある夏の日'], ['sub', '小さい文字', 'A SHORT FILM']],
-    build: (f, G) => ({
-      effects: [{ type: 'letterbox', start: 0, end: 5, intensity: 1 }, { type: 'grade', start: 0, end: 5, intensity: 0.8, params: { preset: 'cinematic' } }],
-      texts: [
-        { ...st('elegant'), text: f.title, size: G.P ? 0.085 : 0.075, y: 0.5, spacing: 0.25, anim: 'charfade', charDelay: 0.09, charDur: 0.7, exit: 'fade', start: 0.3, end: 5, main: true },
-        { ...st('elegant'), text: f.sub, size: 0.03, y: 0.5 + G.py(0.1), spacing: 0.5, color: '#d8d8d8', anim: 'fade', exit: 'fade', start: 1.4, end: 5 },
-      ],
-      sfx: [['braam', 0.2, 0.45]],
-    }),
+    build: (f, G) => {
+      const title = G.fit({ ...st('elegant'), text: f.title, size: G.P ? 0.085 : 0.075, spacing: 0.25 }, G.FW * 0.86);
+      const sub = G.fit({ ...st('elegant'), text: f.sub, size: 0.03, spacing: 0.5 }, G.FW * 0.86);
+      return {
+        effects: [{ type: 'letterbox', start: 0, end: 5, intensity: 1 }, { type: 'grade', start: 0, end: 5, intensity: 0.8, params: { preset: 'cinematic' } }],
+        texts: [
+          { ...title, y: 0.5, anim: 'charfade', charDelay: 0.09, charDur: 0.7, exit: 'fade', start: 0.3, end: 5, main: true },
+          { ...sub, y: 0.5 + G.py(G.half(title) + 0.028 + G.half(sub)), color: '#d8d8d8', anim: 'fade', exit: 'fade', start: 1.4, end: 5 },
+        ],
+        sfx: [['braam', 0.2, 0.45]],
+      };
+    },
   },
   {
     id: 'open-neon', cat: 'open', label: 'ネオン', dur: 4,
     fields: [['title', 'タイトル', 'NIGHT VLOG'], ['sub', '小さい文字', 'in Tokyo']],
-    build: (f, G) => ({
-      shapes: [{ kind: 'rect', x: 0.5, y: 0.5, w: G.FW + 0.04, h: G.FH + 0.04, fill: '#05010f', opacity: 0.62, anim: 'fade', start: 0, end: 4 }],
-      texts: [
-        { ...st('neon'), text: f.title, size: G.P ? 0.12 : 0.11, y: 0.47, anim: 'charfade', charOrder: 'random', charDelay: 0.07, exit: 'charfade', start: 0.2, end: 4, main: true },
-        { ...st('neon'), text: f.sub, size: 0.05, y: 0.47 + G.py(0.13), stroke: '#3ddcff', glow: { color: '#3ddcff', size: 0.5 }, anim: 'fade', exit: 'fade', start: 1, end: 4 },
-      ],
-      sfx: [['kiran', 0.25, 0.5]],
-    }),
+    build: (f, G) => {
+      const title = G.fit({ ...st('neon'), text: f.title, size: G.P ? 0.12 : 0.11 }, G.FW * 0.86);
+      const sub = G.fit({ ...st('neon'), text: f.sub, size: 0.05 }, G.FW * 0.86);
+      return {
+        shapes: [{ kind: 'rect', x: 0.5, y: 0.5, w: G.FW + 0.04, h: G.FH + 0.04, fill: '#05010f', opacity: 0.62, anim: 'fade', start: 0, end: 4 }],
+        texts: [
+          { ...title, y: 0.47, anim: 'charfade', charOrder: 'random', charDelay: 0.07, exit: 'charfade', start: 0.2, end: 4, main: true },
+          { ...sub, y: 0.47 + G.py(G.half(title) + 0.03 + G.half(sub)), stroke: '#3ddcff', glow: { color: '#3ddcff', size: 0.5 }, anim: 'fade', exit: 'fade', start: 1, end: 4 },
+        ],
+        sfx: [['kiran', 0.25, 0.5]],
+      };
+    },
   },
   {
     id: 'open-count', cat: 'open', label: 'カウントダウン', dur: 4.4,
@@ -81,7 +94,7 @@ export const TEMPLATES = [
       shapes: [{ kind: 'ring', x: 0.5, y: 0.5, w: 0.5, h: 0.5, fill: '#ffffff', strokeWidth: 0.016, anim: 'pop', loop: 'pulse', start: 0, end: 2.4 }],
       texts: [
         ...[3, 2, 1].map((n, i) => ({ ...st('pop3d'), text: String(n), size: 0.28, y: 0.5, anim: 'stamp', exit: 'zoom', start: i * 0.8, end: i * 0.8 + 0.8 })),
-        { ...st('title'), text: f.title, size: G.P ? 0.11 : 0.1, y: 0.5, anim: 'charpop', exit: 'fade', start: 2.4, end: 4.4, main: true },
+        { ...G.fit({ ...st('title'), text: f.title, size: G.P ? 0.11 : 0.1 }, G.FW * 0.88), y: 0.5, anim: 'charpop', exit: 'fade', start: 2.4, end: 4.4, main: true },
       ],
       sfx: [['onebeep', 0, 0.5], ['onebeep', 0.8, 0.5], ['onebeep', 1.6, 0.5], ['jan', 2.4, 0.55]],
     }),
@@ -93,9 +106,10 @@ export const TEMPLATES = [
     fields: [['name', '名前', '山田 花子'], ['role', '肩書き', 'カフェ店長']],
     build: (f, G) => {
       const x0 = G.P ? 0.07 : 0.05, y = G.P ? 0.72 : 0.8, bh = 0.17;
-      const name = plain({ text: f.name, size: 0.062, align: 'left', anchor: 'left' });
-      const role = plain({ text: f.role, size: 0.034, align: 'left', anchor: 'left', color: '#ffcc33' });
-      const bw = Math.min(G.FW - G.FW * x0 * 2, Math.max(0.5, Math.max(G.measure(name), G.measure(role)) + 0.12));
+      const room = G.FW * (1 - x0 * 2) - 0.12;
+      const name = G.fit(plain({ text: f.name, size: 0.062, align: 'left', anchor: 'left' }), room);
+      const role = G.fit(plain({ text: f.role, size: 0.034, align: 'left', anchor: 'left', color: '#ffcc33' }), room);
+      const bw = Math.max(0.5, Math.max(G.measure(name), G.measure(role)) + 0.12);
       return {
         shapes: [
           { kind: 'rect', x: x0 + G.px(bw / 2), y, w: bw, h: bh, fill: '#111111', opacity: 0.8, anim: 'wipe', start: 0, end: 4.5 },
@@ -114,8 +128,9 @@ export const TEMPLATES = [
     fields: [['tag', '左の文字', '速報'], ['text', '見出し', '新しいお店がオープン']],
     build: (f, G) => {
       const y = G.P ? 0.76 : 0.86, bh = 0.11;
-      const tag = plain({ text: f.tag, size: 0.05, color: '#d7263d' });
+      const tag = G.fit(plain({ text: f.tag, size: 0.05, color: '#d7263d' }), G.FW * 0.3);
       const tw = Math.max(0.2, G.measure(tag) + 0.08);
+      const text = G.fit(plain({ text: f.text, size: G.P ? 0.046 : 0.05, align: 'left', anchor: 'left' }), G.FW - tw - 0.08);
       return {
         shapes: [
           { kind: 'rect', x: 0.5, y, w: G.FW + 0.04, h: bh, fill: '#d7263d', anim: 'wipe', start: 0, end: 5 },
@@ -123,7 +138,7 @@ export const TEMPLATES = [
         ],
         texts: [
           { ...tag, x: G.px(tw / 2), y, anim: 'fade', exit: 'fade', start: 0.1, end: 5 },
-          plain({ text: f.text, size: G.P ? 0.046 : 0.05, align: 'left', anchor: 'left', x: G.px(tw + 0.04), y, anim: 'typewriter', exit: 'fade', start: 0.35, end: 5, main: true }),
+          { ...text, x: G.px(tw + 0.04), y, anim: 'typewriter', exit: 'fade', start: 0.35, end: 5, main: true },
         ],
         sfx: [['chime', 0, 0.45]],
       };
@@ -133,7 +148,7 @@ export const TEMPLATES = [
     id: 'lower-bubble', cat: 'lower', label: '吹き出し', dur: 3,
     fields: [['text', 'セリフ', 'おいしい!']],
     build: (f, G) => {
-      const tx = plain({ text: f.text, font: 'rounded', size: 0.07, color: '#111111' });
+      const tx = G.fit(plain({ text: f.text, font: 'rounded', size: 0.07, color: '#111111' }), G.FW * 0.9 - 0.18);
       const w = Math.min(G.FW * 0.9, Math.max(0.42, G.measure(tx) + 0.18)), h = 0.26, y = 0.3;
       return {
         shapes: [{ kind: 'bubble', x: 0.5, y, w, h, fill: '#ffffff', stroke: '#111111', strokeWidth: 0.008, anim: 'pop', start: 0, end: 3 }],
@@ -147,7 +162,7 @@ export const TEMPLATES = [
     fields: [['num', '番号', '1'], ['text', '見出し', 'ここがポイント']],
     build: (f, G) => {
       const x0 = G.P ? 0.07 : 0.05, y = G.P ? 0.2 : 0.18, d = 0.13;
-      const label = { ...st('telop'), text: f.text, size: 0.062, align: 'left', anchor: 'left' };
+      const label = G.fit({ ...st('telop'), text: f.text, size: 0.062, align: 'left', anchor: 'left' }, G.FW * (1 - x0 * 2) - d - 0.035);
       const lw = G.measure(label);
       return {
         shapes: [
@@ -155,7 +170,7 @@ export const TEMPLATES = [
           { kind: 'rect', x: x0 + G.px(d + 0.035 + lw / 2), y: y + G.py(0.052), w: lw + 0.02, h: 0.01, fill: '#ff7a3d', anim: 'wipe', start: 0.35, end: 4 },
         ],
         texts: [
-          plain({ text: f.num, size: 0.08, x: x0 + G.px(d / 2), y, anim: 'pop', exit: 'fade', start: 0.05, end: 4 }),
+          { ...G.fit(plain({ text: f.num, size: 0.08 }), d * 0.8), x: x0 + G.px(d / 2), y, anim: 'pop', exit: 'fade', start: 0.05, end: 4 },
           { ...label, x: x0 + G.px(d + 0.035), y, anim: 'charslide', exit: 'fade', start: 0.15, end: 4, main: true },
         ],
         sfx: [['pon', 0, 0.6]],
@@ -169,14 +184,17 @@ export const TEMPLATES = [
     fields: [['num', '番号', '01'], ['title', '見出し', 'はじめに']],
     build: (f, G) => {
       const y = 0.44;
+      const num = G.fit(plain({ text: f.num, size: 0.2, color: '#ff7a3d' }), G.FW * 0.86);
+      const title = G.fit(plain({ text: f.title, size: 0.07 }), G.FW * 0.86);
+      const below = G.half(num) - 0.008;
       return {
         shapes: [
           { kind: 'rect', x: 0.5, y: 0.5, w: G.FW + 0.04, h: G.FH + 0.04, fill: '#1d1d1f', anim: 'wipe', start: 0, end: 3 },
-          { kind: 'rect', x: 0.5, y: y + G.py(0.12), w: 0.3, h: 0.008, fill: '#ff7a3d', anim: 'wipe', start: 0.3, end: 3 },
+          { kind: 'rect', x: 0.5, y: y + G.py(below), w: 0.3, h: 0.008, fill: '#ff7a3d', anim: 'wipe', start: 0.3, end: 3 },
         ],
         texts: [
-          plain({ text: f.num, size: 0.2, y, color: '#ff7a3d', anim: 'charrise', exit: 'fade', start: 0.15, end: 3 }),
-          plain({ text: f.title, size: 0.07, y: y + G.py(0.2), anim: 'charfade', exit: 'fade', start: 0.4, end: 3, main: true }),
+          { ...num, y, anim: 'charrise', exit: 'fade', start: 0.15, end: 3 },
+          { ...title, y: y + G.py(below + 0.035 + G.half(title)), anim: 'charfade', exit: 'fade', start: 0.4, end: 3, main: true },
         ],
         sfx: [['whoosh', 0, 0.5]],
       };
@@ -189,7 +207,7 @@ export const TEMPLATES = [
       const keys = [{ t: 0, x: -0.6 }, { t: 0.45, x: 0.5 }, { t: 1.15, x: 0.5 }, { t: 1.6, x: 1.6 }];
       return {
         shapes: [{ kind: 'rect', x: -0.6, y: 0.5, w: G.FW * 1.04, h: G.FH + 0.04, fill: '#ff7a3d', anim: 'none', loop: 'none', keys, ease: 'ease', start: 0, end: 1.6 }],
-        texts: [plain({ text: f.title, size: 0.12, y: 0.5, x: -0.6, color: '#1a0b03', anim: 'none', exit: 'none', keys, ease: 'ease', start: 0, end: 1.6, main: true })],
+        texts: [{ ...G.fit(plain({ text: f.title, size: 0.12, color: '#1a0b03' }), G.FW * 0.86), y: 0.5, x: -0.6, anim: 'none', exit: 'none', keys, ease: 'ease', start: 0, end: 1.6, main: true }],
         sfx: [['swipe', 0, 0.55], ['swipe', 1.15, 0.45]],
       };
     },
@@ -201,7 +219,7 @@ export const TEMPLATES = [
     fields: [['text', '文字', 'ドン!']],
     build: (f, G) => ({
       effects: [{ type: 'speedlines', start: 0, end: 1.6, intensity: 0.8 }, { type: 'shake', start: 0, end: 0.45, intensity: 0.5 }],
-      texts: [{ ...st('yellow'), text: f.text, size: 0.17, y: 0.4, anim: 'stamp', exit: 'fade', loop: 'shake', start: 0, end: 1.6, main: true }],
+      texts: [{ ...G.fit({ ...st('yellow'), text: f.text, size: 0.17 }, G.FW * 0.86, 0.3), y: 0.4, anim: 'stamp', exit: 'fade', loop: 'shake', start: 0, end: 1.6, main: true }],
       sfx: [['dodon', 0, 0.6]],
     }),
   },
@@ -210,21 +228,24 @@ export const TEMPLATES = [
     fields: [['text', '文字', 'ガーン…']],
     build: (f, G) => ({
       effects: [{ type: 'mono', start: 0, end: 2.2, intensity: 0.85 }, { type: 'vignette', start: 0, end: 2.2, intensity: 0.8 }],
-      texts: [plain({ text: f.text, font: 'mincho', color: '#d6e4ff', stroke: '#0d1b3d', strokeWidth: 0.14, size: 0.13, y: 0.38, anim: 'drop', exit: 'fade', start: 0, end: 2.2, main: true })],
+      texts: [{ ...G.fit(plain({ text: f.text, font: 'mincho', color: '#d6e4ff', stroke: '#0d1b3d', strokeWidth: 0.14, size: 0.13 }), G.FW * 0.86), y: 0.38, anim: 'drop', exit: 'fade', start: 0, end: 2.2, main: true }],
       sfx: [['gaan', 0, 0.6]],
     }),
   },
   {
     id: 'emph-idea', cat: 'emph', label: 'ひらめき', dur: 2.5,
     fields: [['text', '文字', 'なるほど!']],
-    build: (f, G) => ({
-      effects: [{ type: 'sparkle', start: 0, end: 2.5, intensity: 0.5 }],
-      texts: [
-        plain({ text: '💡', size: 0.16, y: 0.3, shadow: true, anim: 'pop', exit: 'fade', loop: 'float', start: 0, end: 2.5 }),
-        { ...st('pop'), text: f.text, size: 0.1, y: 0.3 + G.py(0.17), anim: 'charpop', exit: 'fade', start: 0.15, end: 2.5, main: true },
-      ],
-      sfx: [['hirameki', 0, 0.6]],
-    }),
+    build: (f, G) => {
+      const text = G.fit({ ...st('pop'), text: f.text, size: 0.1 }, G.FW * 0.86);
+      return {
+        effects: [{ type: 'sparkle', start: 0, end: 2.5, intensity: 0.5 }],
+        texts: [
+          plain({ text: '💡', size: 0.16, y: 0.3, shadow: true, anim: 'pop', exit: 'fade', loop: 'float', start: 0, end: 2.5 }),
+          { ...text, y: 0.3 + G.py(0.11 + G.half(text)), anim: 'charpop', exit: 'fade', start: 0.15, end: 2.5, main: true },
+        ],
+        sfx: [['hirameki', 0, 0.6]],
+      };
+    },
   },
 
   /* ---------- エンドカード ---------- */
@@ -241,8 +262,8 @@ export const TEMPLATES = [
           ...boxes.map(([x, y, w, h], i) => ({ kind: 'round', x, y, w, h, radius: 0.12, fill: '#ffffff', opacity: 0.16, stroke: '#ffffff', strokeWidth: 0.004, anim: 'pop', start: 0.9 + i * 0.15, end: 6 })),
         ],
         texts: [
-          { ...st('title'), text: f.title, size: G.P ? 0.058 : 0.065, y: G.P ? 0.25 : 0.2, anim: 'charrise', exit: 'fade', start: 0, end: 6, main: true },
-          { ...st('label'), text: f.sub, size: 0.042, y: G.P ? 0.36 : 0.33, anim: 'pop', loop: 'pulse', exit: 'fade', start: 0.7, end: 6 },
+          { ...G.fit({ ...st('title'), text: f.title, size: G.P ? 0.066 : 0.065 }, G.FW * 0.88), y: G.P ? 0.25 : 0.2, anim: 'charrise', exit: 'fade', start: 0, end: 6, main: true },
+          { ...G.fit({ ...st('label'), text: f.sub, size: 0.042 }, G.FW * 0.84), y: G.P ? 0.36 : 0.33, anim: 'pop', loop: 'pulse', exit: 'fade', start: 0.7, end: 6 },
           ...boxes.map(([x, y], i) => plain({ text: 'おすすめの動画', size: 0.032, x, y, color: '#ffffffcc', anim: 'fade', exit: 'fade', start: 1.1 + i * 0.15, end: 6 })),
         ],
         sfx: [['kiran', 0, 0.45]],
@@ -254,7 +275,7 @@ export const TEMPLATES = [
     fields: [['text', '文字', 'フォローしてね!']],
     build: (f, G) => ({
       shapes: [{ kind: 'arrow', x: 0.5, y: G.P ? 0.6 : 0.66, w: 0.28, h: 0.15, rotation: 90, fill: '#ff4f8b', stroke: '#ffffff', strokeWidth: 0.008, anim: 'pop', loop: 'float', start: 0.4, end: 4 }],
-      texts: [{ ...st('pop'), text: f.text, size: G.P ? 0.1 : 0.09, y: G.P ? 0.44 : 0.4, anim: 'charpop', loop: 'wave', exit: 'fade', start: 0, end: 4, main: true }],
+      texts: [{ ...G.fit({ ...st('pop'), text: f.text, size: G.P ? 0.1 : 0.09 }, G.FW * 0.86), y: G.P ? 0.44 : 0.4, anim: 'charpop', loop: 'wave', exit: 'fade', start: 0, end: 4, main: true }],
       effects: [{ type: 'hearts', start: 0.3, end: 4, intensity: 0.6 }],
       sfx: [['pirorin', 0, 0.5]],
     }),
@@ -270,20 +291,61 @@ export function geometry(W, H) {
     W, H, P: H > W, FW: W / base, FH: H / base,
     px: (v) => (v * base) / W,
     py: (v) => (v * base) / H,
-    measure: (tx) => textLayout(ctx, W, H, { ...newText(0), ...tx }).bw / base,
+    measure: (tx) => natural(tx),
+    lines: (tx) => textLayout(ctx, W, H, { ...newText(0), ...tx, x: 0.5, scale: 1 }).lines.length,
+    /** 文字のかたまりの高さの半分（短い辺 = 1）。上下に並べる文字の間をあけるのに使う */
+    half: (tx) => (tx.size || 0.075) * 0.64 * textLayout(ctx, W, H, { ...newText(0), ...tx, x: 0.5, scale: 1 }).lines.length,
+    fit: (tx, maxW, min = 0.45) => {
+      let w = natural(tx);
+      if (w <= maxW || !(maxW > 0)) return tx;
+      // 縮めても 1 行に入らないときは、真ん中あたりで 2 行に分ける（最後の 1 文字だけが次の行に落ちないように）
+      if (maxW / w < min && !String(tx.text).includes('\n')) {
+        const text = balance(String(tx.text));
+        if (text !== tx.text) { tx = { ...tx, text }; w = natural(tx); if (w <= maxW) return tx; }
+      }
+      return { ...tx, size: (tx.size || 0.075) * Math.max(min, (maxW / w) * 0.99) };
+    },
   };
+  /** 1 行に並べたときの幅（短い辺 = 1）。改行はそのまま、自動の折り返しはしない */
+  function natural(tx) {
+    return textLayout(ctx, base * 1000, base, { ...newText(0), ...tx, x: 0.5, scale: 1 }).bw / base;
+  }
+}
+
+/** 文を 2 行に分ける位置を選ぶ（真ん中に近く、読点・空白・カッコの前後を優先） */
+function balance(text) {
+  const g = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(text)].map((x) => x.segment) : Array.from(text);
+  const n = g.length;
+  if (n < 6) return text;
+  const after = /[、。，．,.!！?？）)」』】〜ー・ 　]/, before = /[（(「『【 　]/;
+  let best = -1, score = Infinity;
+  for (let i = Math.ceil(n * 0.3); i <= Math.floor(n * 0.7); i++) {
+    const good = after.test(g[i - 1]) || before.test(g[i]);
+    const sc = Math.abs(i - n / 2) - (good ? n * 0.18 : 0);
+    if (sc < score) { score = sc; best = i; }
+  }
+  return best > 0 ? `${g.slice(0, best).join('').trimEnd()}\n${g.slice(best).join('').trimStart()}` : text;
+}
+
+/** 画面からはみ出す文字を縮める（x と anchor から、使える幅を出す）。動く文字（keys）はそのまま */
+function fitScreen(tx, G) {
+  if (tx.keys?.length) return tx;
+  const x = tx.x ?? 0.5, m = 0.03;
+  const room = tx.anchor === 'left' ? (1 - x) * G.FW - m : tx.anchor === 'right' ? x * G.FW - m : 2 * Math.min(x, 1 - x) * G.FW - m * 2;
+  return room > 0.05 ? G.fit(tx, room) : tx;
 }
 
 /** 要素を作る（時刻は T 秒から）。group を付けて返す */
 export function buildTemplate(tpl, fields, W, H, T = 0) {
   const f = Object.fromEntries(tpl.fields.map(([k, , def]) => [k, fields?.[k] ?? def]));
-  const r = tpl.build(f, geometry(W, H));
+  const G = geometry(W, H);
+  const r = tpl.build(f, G);
   const group = uid('g');
   const at = (x) => ({ ...x, start: T + x.start, end: T + x.end, group });
   let mainId = null;
   const texts = (r.texts || []).map((x) => {
     const { main, ...rest } = x;
-    const tx = { ...newText(0), anim: 'none', ...at(rest) };
+    const tx = fitScreen({ ...newText(0), anim: 'none', ...at(rest) }, G);
     if (main || !mainId) mainId = main ? tx.id : mainId || tx.id;
     return tx;
   });
