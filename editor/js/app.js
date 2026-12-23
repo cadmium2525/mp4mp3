@@ -15,6 +15,7 @@ import { Player } from './player.js';
 import { Timeline } from './timeline.js';
 import * as store from './store.js';
 import { installExtras } from './extras.js';
+import { installTalk } from './talk.js';
 import { GENS } from './engine/gens/index.js';
 import { expandGenerated, synthFile } from './engine/synth.js';
 
@@ -64,6 +65,8 @@ const ICONS = {
   pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
   mp: '<path d="M4 17c3-9 6 4 9-4s5-3 7-5"/><circle cx="20" cy="8" r="1.5"/><path d="M4 21h16"/>',
   anim: '<path d="M4 17l4-9 4 6 3-4 5 7"/><path d="M4 20h16"/>',
+  cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.2a2.5 2.5 0 100 3.6M17 10.2a2.5 2.5 0 100 3.6"/>',
+  silence: '<path d="M3 12h2M7 8v8M10 10v4M14 12h3M20 9v6"/><path d="M12.5 5v14" stroke-dasharray="2 2"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
@@ -577,6 +580,7 @@ class App {
     if (!sel) {
       tool('media', '素材を追加', () => this.addMediaDialog());
       tool('text', 'テキスト', () => this.addText());
+      tool('cc', '字幕', () => this.captionDialog());
       tool('mp', 'モーション', () => this.addMotionDialog());
       tool('pip', 'ワイプ', () => $('#fileOverlay').click());
       tool('shape', '図形', () => this.addShapeDialog());
@@ -594,6 +598,7 @@ class App {
       tool('split', '分割', () => this.splitAtPlayhead());
       if (!isImg) tool('speed', '速度', () => this.openInspector('speed'));
       if (!isImg) tool('volume', '音量', () => this.openInspector('volume'));
+      if (c && this.clipHasVoice(c)) tool('silence', '無音カット', () => this.silenceCutDialog(sel.id));
       tool('frame', '表示', () => this.openInspector('frame'));
       tool('color', '色調整', () => this.openInspector('color'));
       tool('cut', '切り抜き', () => this.openInspector('cutout'));
@@ -763,6 +768,10 @@ class App {
         volume: () => [
           this.slider('このクリップの音量', c.volume, 0, 2, 0.05, (v) => (v === 0 ? 'ミュート' : `${Math.round(v * 100)}%`), (v) => { c.volume = v; }),
           this.seg('', [[0, 'ミュート'], [0.5, '50%'], [1, '100%'], [1.5, '150%']], c.volume, (v) => { c.volume = v; this.closeSheet(); this.openInspector('volume'); }),
+          this.toggle('声を聞きやすく（雑音を抑えて、はっきり・大きさを一定に）', !!c.voice, (v) => { if (v) c.voice = true; else delete c.voice; }),
+          h('div', { class: 'sec' }, h('div', { class: 'row-btns' },
+            h('button', { class: 'btn', type: 'button', onclick: async () => { await this.normalizeVoices(); this.closeSheet(); this.openInspector('volume'); } }, '全クリップの声の大きさをそろえる'),
+            h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.silenceCutDialog(c.id); } }, '無音カット…'))),
         ],
         frame: () => [
           this.seg('画面への収め方', [['cover', '画面いっぱい'], ['contain', '全体を表示']], c.fit, (v) => { c.fit = v; }),
@@ -970,10 +979,12 @@ class App {
         this.slider('フェードイン', a.fadeIn, 0, 5, 0.1, (v) => `${v.toFixed(1)}秒`, (v) => { a.fadeIn = v; }),
         this.slider('フェードアウト', a.fadeOut, 0, 5, 0.1, (v) => `${v.toFixed(1)}秒`, (v) => { a.fadeOut = v; }),
         this.toggle('動画の最後までくり返す', a.loop, (v) => { a.loop = v; }),
+        a.sfx ? null : this.toggle('声に合わせて自動で小さく（ダッキング）', a.duck > 0, (v) => { if (v) a.duck = 0.3; else delete a.duck; setTimeout(() => { this.closeSheet(); this.openInspector(); }); }),
+        a.sfx || !(a.duck > 0) ? null : this.slider('声が出ている間の音量', a.duck, 0.05, 0.8, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { a.duck = v; }),
         h('div', { class: 'sec' }, h('div', { class: 'row-btns' },
           h('button', { class: 'btn', type: 'button', onclick: () => { this.change(() => { a.start = this.player.t; }); toast('再生ヘッドの位置から鳴るようにしました'); } }, 'ここから鳴らす'),
           h('button', { class: 'btn', type: 'button', onclick: () => { this.change(() => { a.start = 0; }); toast('最初から鳴るようにしました'); } }, '最初から鳴らす'))),
-        h('p', { class: 'note' }, '動画の声と重なるときは BGM の音量を 20〜40% くらいにすると聞き取りやすくなります。'),
+        h('p', { class: 'note' }, a.duck > 0 ? '動画の中で話している間だけ、この音を自動で小さくします（声の前に少し下げ、話し終わると戻します）。' : '動画の声と重なるときは「声に合わせて自動で小さく」をオンにするか、音量を 20〜40% くらいにすると聞き取りやすくなります。'),
       );
     });
   }
@@ -2032,6 +2043,7 @@ function toast(msg, ms = 2400) {
 }
 
 installExtras(App, { h, toast });
+installTalk(App, { h, toast });
 window.app = new App();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

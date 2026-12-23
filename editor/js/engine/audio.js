@@ -2,6 +2,7 @@
  * 音声のミックス。プレビュー（AudioContext）と書き出し（OfflineAudioContext）で同じスケジュールを使う。
  */
 import { projectDuration, TRANSITIONS, overlayEnd } from './project.js';
+import { voiceTimeline, duckPoints, gatePoints, speechRanges } from './voice.js';
 
 /** [時刻, 値] の折れ線で表した音量カーブ */
 function envelope(points) {
@@ -31,6 +32,27 @@ function fadeEnv(s, e, fi, fo, vol) {
   return pts;
 }
 
+/** 2 つの音量カーブを掛け合わせる */
+function mulPoints(a, b) {
+  const ea = envelope(a.map((p) => [...p])), eb = envelope(b.map((p) => [...p]));
+  const ts = [...new Set([...a.map((p) => p[0]), ...b.map((p) => p[0])])].sort((x, y) => x - y);
+  return ts.map((t) => [t, ea.at(t) * eb.at(t)]);
+}
+
+/** 声を聞きやすくする音の通り道：低いノイズを切り、こもりを減らし、声の輪郭を出して、大きさをそろえる */
+function voiceChain(ctx, dest) {
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.7;
+  const mud = ctx.createBiquadFilter(); mud.type = 'peaking'; mud.frequency.value = 300; mud.Q.value = 1.1; mud.gain.value = -2.5;
+  const pres = ctx.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 0.8; pres.gain.value = 3.5;
+  const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9000; air.gain.value = 2;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -26; comp.knee.value = 10; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
+  // 圧縮器は自動で持ち上げる（しきい値 -26dB・比 3.5 で約 +11dB）ので、少しだけ下げて出す
+  const make = ctx.createGain(); make.gain.value = 0.8;
+  hp.connect(mud).connect(pres).connect(air).connect(comp).connect(make).connect(dest);
+  return hp;
+}
+
 /** 動画の最後のフェードアウトを掛け合わせる */
 function withProjectFade(points, project, total) {
   if (!(project.fadeOut > 0)) return points;
@@ -54,7 +76,8 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
   const toCtx = (t) => ctxStart + (t - t0);
 
   const play = (buf, opts) => {
-    const { start, end, offset, rate = 1, points, loop } = opts;
+    const { start, end, offset, rate = 1, loop, voice } = opts;
+    let { points } = opts;
     if (end <= t0 || end <= start) return;
     const s = ctx.createBufferSource();
     s.buffer = buf;
@@ -65,7 +88,8 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
     const from = Math.max(t0, start);
     g.gain.setValueAtTime(env.at(from), toCtx(from));
     for (const [t, v] of env.points) if (t > from) g.gain.linearRampToValueAtTime(v, toCtx(t));
-    s.connect(g).connect(dest);
+    if (voice) s.connect(voiceChain(ctx, g)); else s.connect(g);
+    g.connect(dest);
     let off = offset + (from - start) * rate;
     if (loop) off = loop[0] + ((off - loop[0]) % (loop[1] - loop[0]));
     s.start(toCtx(from), Math.max(0, off));
@@ -89,12 +113,20 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
     fi = Math.max(fi, 0.01);
     fo = Math.max(fo, 0.01);
     const end = Math.min(L.end, total);
+    let points = fadeEnv(L.start, end, fi, fo, vol);
+    // 声を聞きやすく：話していない所の雑音を下げる
+    if (c.voice) {
+      const sp = c.speed || 1;
+      const r = speechRanges(buf, { from: c.in, to: c.out, minSilence: 0.35, padBefore: 0.08, padAfter: 0.15 });
+      if (r) points = mulPoints(points, gatePoints(r.map(([a, b]) => [L.start + (a - c.in) / sp, L.start + (b - c.in) / sp]), 0.32, L.start, end));
+    }
     play(buf, {
       start: L.start,
       end,
       offset: c.in,
       rate: c.speed || 1,
-      points: withProjectFade(fadeEnv(L.start, end, fi, fo, vol), project, total),
+      voice: !!c.voice,
+      points: withProjectFade(points, project, total),
     });
   });
 
@@ -109,9 +141,14 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
       end,
       offset: o.in,
       rate: o.speed || 1,
+      voice: !!o.voice,
       points: withProjectFade(fadeEnv(o.start, end, 0.02, 0.02, o.volume), project, total),
     });
   }
+
+  // 声に合わせて BGM を下げる（duck：声の間の音量の倍率）
+  let voice = null;
+  const voiceNow = () => (voice ??= voiceTimeline(project, layout, getBuffer));
 
   // BGM・効果音
   for (const a of project.audios) {
@@ -125,7 +162,7 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
       end,
       offset: a.in,
       loop: a.loop ? [a.in, a.out] : null,
-      points: withProjectFade(fadeEnv(a.start, end, a.fadeIn || 0.01, a.fadeOut || 0.01, a.volume), project, total),
+      points: withProjectFade(a.duck > 0 && a.duck < 1 && !a.sfx ? mulPoints(fadeEnv(a.start, end, a.fadeIn || 0.01, a.fadeOut || 0.01, a.volume), duckPoints(voiceNow(), a.duck)) : fadeEnv(a.start, end, a.fadeIn || 0.01, a.fadeOut || 0.01, a.volume), project, total),
     });
   }
   return nodes;

@@ -104,6 +104,14 @@ export function installExtras(App, { h, toast }) {
         item('効果音を選ぶ', 'かなでるの効果音（シュッ・ポン・インパクトなど）を作って置く', () => this.sfxDialog()),
         item('効果音を自動で付ける', '文字や図形の出現・切り替え・エフェクトに合わせて、効果音をまとめて付ける', () => this.autoSfxDialog()),
         item('かなでるで作った曲', 'かなでる（作曲アプリ）に保存してある曲を BGM にする', () => this.kanaderuSongs()),
+        item('BGM を声に合わせて下げる', '動画の中で話している間だけ、BGM を自動で小さくする（ダッキング）', () => {
+          const list = this.project.audios.filter((a) => !a.sfx && (a.loop || a.out - a.in > 6));
+          if (!list.length) return toast('BGM（6 秒より長い音）がありません');
+          const on = !list.every((a) => a.duck > 0);
+          this.change(() => { for (const a of list) { if (on) a.duck = 0.3; else delete a.duck; } });
+          this.closeSheet();
+          toast(on ? `${list.length} 個の BGM を、声が出ている間 30% に下げるようにしました` : 'BGM の自動ダッキングをやめました', 4000);
+        }),
       ));
     });
   };
