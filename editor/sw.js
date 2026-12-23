@@ -1,5 +1,5 @@
 /* つなぐ：オフラインでも開けるようにアプリ本体をキャッシュ（ネット優先） */
-const CACHE = 'tsunagu-v13';
+const CACHE = 'tsunagu-v14';
 const ASSETS = [
   './', 'index.html', 'css/editor.css', 'manifest.webmanifest',
   'js/app.js', 'js/player.js', 'js/timeline.js', 'js/store.js',
@@ -7,6 +7,10 @@ const ASSETS = [
   'js/engine/gens/index.js', 'js/engine/gens/all.js', 'js/engine/gens/particles.js', 'js/engine/gens/fluid.js', 'js/engine/gens/shaders.js', 'js/engine/gens/audio.js', 'js/engine/gens/backgrounds.js', 'js/engine/gens/algos.js',
   'lib/motion-prompt/catalog.json', 'lib/motion-prompt/motion.js', 'lib/motion-prompt/camera.js', 'lib/motion-prompt/ui.js', 'lib/motion-prompt/lp.js', 'lib/motion-prompt/photo.js',
   'lib/mediabunny.min.mjs', '../js/mp4.js',
+  // かなでるのエンジン（作曲・効果音・ビート検出で読み込む。オフラインでも起動できるように）
+  '../daw/js/worker.js', '../daw/js/engine/arranger.js', '../daw/js/engine/dsp.js', '../daw/js/engine/song.js', '../daw/js/engine/validate.js', '../daw/js/engine/fx.js',
+  '../daw/js/engine/sfx.js', '../daw/js/engine/analyze.js', '../daw/js/engine/presets.js', '../daw/js/engine/levels.js', '../daw/js/engine/wav.js', '../daw/js/engine/viz.js',
+  '../daw/js/engine/instruments.js', '../daw/js/engine/mix.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
