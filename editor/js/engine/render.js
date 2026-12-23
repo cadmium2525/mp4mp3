@@ -14,6 +14,7 @@ export { drawText, measureText };
 import { drawGen } from './gens/index.js';
 import './gens/all.js';
 import { applyPost, applyLook, GRADES } from './post.js';
+import { drawPortraits } from './portrait.js';
 export { FONTS };
 
 let filterSupported = null;
@@ -47,7 +48,8 @@ function cutout(src, opt, key0, mt, opts) {
  * @param {CanvasRenderingContext2D} ctx 出力サイズ（project.width × project.height）のコンテキスト
  * @param {(L, mediaT: number) => ({image: CanvasImageSource, width: number, height: number} | null)} getSource
  *   L は {clip} の形。重ねた映像は {clip: overlay, overlay: true}
- * @param {{hideTextId?: string, preview?: boolean, playing?: boolean}} [opts]
+ * @param {{hideTextId?: string, preview?: boolean, playing?: boolean, image?: (mediaId: string) => ({image, width, height} | null)}} [opts]
+ *   image：立ち絵（portraits）の画像を素材 ID から取り出す関数
  */
 export function drawFrame(ctx, project, layout, t, getSource, opts = {}) {
   const W = project.width, H = project.height;
@@ -101,6 +103,8 @@ export function drawFrame(ctx, project, layout, t, getSource, opts = {}) {
   applyPost(ctx, W, H, effects, t, 'video', opts.audio);
   for (const g of gens) if ((g.z || 'mid') === 'mid') drawGen(ctx, W, H, g, t, opts);
   for (const o of project.overlays || []) drawOverlay(ctx, W, H, o, t, getSource, opts);
+  // 立ち絵（セリフに合わせて口が動く）：ワイプの上、図形・文字の下
+  if (project.portraits?.length) drawPortraits(ctx, W, H, project, t, opts.image);
   for (const m of project.motions || []) drawMotion(ctx, W, H, m, t);
   for (const s of project.shapes || []) with3D(ctx, W, H, s, t, (c) => drawShape(c, W, H, s, t), () => shapeBox(W, H, s, t));
   // ワイプや図形の上・文字の下にかける効果（集中線など）

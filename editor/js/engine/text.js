@@ -97,13 +97,22 @@ function lineWidth(ctx, s, sp) {
   return w + sp * Math.max(0, n - 1);
 }
 
-function wrapLines(ctx, text, maxW, sp) {
+// 行の頭に来てはいけない文字（句読点・閉じかっこ・小さい文字・のばし棒）。前の行の終わりにぶら下げる
+const NO_START = /^[、。，．,.!！?？)）\]］}｝」』】〉》〕"'’”ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ…‥・：；:;～〜％%]$/u;
+
+/** balance：長い行を、同じくらいの長さの行に分ける（字幕向け） */
+function wrapLines(ctx, text, maxW, sp, balance = false) {
   const lines = [];
   for (const para of String(text).split('\n')) {
+    let limit = maxW;
+    if (balance) {
+      const w = lineWidth(ctx, para, sp);
+      if (w > maxW) limit = Math.min(maxW, (w / Math.ceil(w / maxW)) * 1.08);
+    }
     let line = '';
     for (const ch of graphemes(para)) {
       const test = line + ch;
-      if (line && lineWidth(ctx, test, sp) > maxW) {
+      if (line && lineWidth(ctx, test, sp) > limit && !NO_START.test(ch)) {
         // 英単語の途中ならスペースで折り返す
         const spc = line.lastIndexOf(' ');
         if (spc > 0 && /\w/.test(ch)) {
@@ -146,10 +155,26 @@ export function countText(tx, t) {
 /** 文字の配置（行・幅・外枠）。描画とドラッグの当たり判定の両方で使う */
 export function textLayout(ctx, W, H, tx) {
   const font = FONTS[tx.font] || FONTS.gothic;
-  const px = Math.max(8, (tx.size || 0.075) * Math.min(W, H) * (tx.scale ?? 1));
+  let px = Math.max(8, (tx.size || 0.075) * Math.min(W, H) * (tx.scale ?? 1));
   ctx.font = `${font.weight} ${px}px ${font.family}`;
-  const sp = (Number(tx.spacing) || 0) * px;
-  const lines = wrapLines(ctx, tx.text, W * 0.9, sp);
+  let sp = (Number(tx.spacing) || 0) * px;
+  // maxWidth：折り返す幅（画面の幅に対する割合。既定 0.9）
+  const maxW = W * (Number(tx.maxWidth) > 0 ? Math.min(1, Number(tx.maxWidth)) : 0.9);
+  // fit：はみ出すときは文字を少し小さくして 1 行に収める（true = 0.75 倍まで）。それでも入らなければ同じくらいの長さの行に分ける
+  const fit = tx.fit === true ? 0.75 : Number(tx.fit) > 0 ? Math.min(1, Number(tx.fit)) : 0;
+  let balance = false;
+  if (fit) {
+    const natural = Math.max(...String(tx.text).split('\n').map((l) => lineWidth(ctx, l, sp)));
+    if (natural > maxW) {
+      const k = maxW / natural;
+      if (k >= fit) {
+        px = Math.max(8, px * k * 0.995);
+        ctx.font = `${font.weight} ${px}px ${font.family}`;
+        sp = (Number(tx.spacing) || 0) * px;
+      } else balance = true;
+    }
+  }
+  const lines = wrapLines(ctx, tx.text, maxW, sp, balance);
   const lh = px * (Number(tx.lineHeight) > 0 ? Number(tx.lineHeight) : 1.28);
   const widths = lines.map((l) => lineWidth(ctx, l, sp));
   const bw = Math.max(1, ...widths);

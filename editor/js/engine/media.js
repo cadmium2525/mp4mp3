@@ -317,6 +317,12 @@ export class MediaLibrary {
     return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
   }
 
+  /** 画像の素材を描ける形で返す（立ち絵用）。画像でなければ null */
+  imageOf(id) {
+    const e = this.get(id);
+    return e?.bitmap ? { image: e.bitmap, width: e.bitmap.width, height: e.bitmap.height } : null;
+  }
+
   /** 書き出し用のフレーム取得器（クリップごとに作る） */
   frameReader(id, timestamps, width, height) {
     const e = this.get(id);

@@ -2,6 +2,7 @@
  * プレビュー再生。映像はミュートした <video> 要素、音声は Web Audio で鳴らす。
  * 描画は書き出しと同じ drawFrame を使う。
  */
+import { lipsFromSamples } from './engine/lips.js';
 import { layoutClips, projectDuration, activeClipsAt, mediaTime, overlayEnd } from './engine/project.js';
 import { drawFrame } from './engine/render.js';
 import { scheduleAudio, mixdown } from './engine/audio.js';
@@ -52,6 +53,12 @@ export class Player {
       this.audioBufs.set(id, null);
       this.lib.previewAudio(id).then((b) => {
         this.audioBufs.set(id, b);
+        // セリフの音声（speaker 付き）に口パクのデータがなければ、音量から作る
+        const m = this.project?.media?.[id];
+        if (b && m && !m.lips && this.project.audios.some((a) => a.media === id && a.speaker)) {
+          m.lips = lipsFromSamples(b.getChannelData(0), b.sampleRate);
+          this.requestDraw();
+        }
         this.scheduleFeatures();
         this.onAudioReady?.(id);
       });
@@ -164,7 +171,7 @@ export class Player {
     this.#assignSlots(Math.min(this.t, Math.max(0, this.duration - 1e-3)));
     const p = { ...this.project, width: this.canvas.width, height: this.canvas.height };
     drawFrame(this.ctx, p, this.layout, Math.min(this.t, Math.max(0, this.duration - 1e-3)), (L, mt) => this.#source(L, mt), {
-      hideTextId: this.hideTextId, preview: true, playing: this.playing, audio: this.features,
+      hideTextId: this.hideTextId, preview: true, playing: this.playing, audio: this.features, image: (id) => this.lib.imageOf(id),
       // シミュレーションが追いついていないときは、続きを計算するためにもう一度描く
       onPending: () => { if (!this.playing) setTimeout(() => this.requestDraw(), 0); },
     });
@@ -178,7 +185,7 @@ export class Player {
     c.height = height;
     const t = Math.min(this.t, Math.max(0, this.duration - 1e-3));
     this.#assignSlots(t);
-    drawFrame(c.getContext('2d'), { ...this.project, width, height }, this.layout, t, (L, mt) => this.#source(L, mt), { audio: this.features });
+    drawFrame(c.getContext('2d'), { ...this.project, width, height }, this.layout, t, (L, mt) => this.#source(L, mt), { audio: this.features, image: (id) => this.lib.imageOf(id) });
     return c;
   }
 

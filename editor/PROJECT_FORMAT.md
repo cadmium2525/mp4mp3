@@ -23,9 +23,14 @@
   "texts":  [ Text, ... ],          // テロップ・字幕。時刻で自由に配置
   "shapes": [ Shape, ... ],         // 図形（四角・丸・矢印・吹き出し…）
   "effects":[ Effect, ... ],        // エフェクト（ぼかし・手ぶれ・紙吹雪…）
-  "audios": [ Audio, ... ]          // BGM・効果音・ナレーション
+  "audios": [ Audio, ... ],         // BGM・効果音・ナレーション
+  "speakers": { "<id>": Speaker },  // 話す人（VOICEVOX の声）
+  "dialogue": { "lines": [...] },   // セリフ。書き出し前に音声・字幕・時刻に展開される
+  "portraits":[ Portrait, ... ]     // 立ち絵（セリフに合わせて口が動く）
 }
 ```
+
+セリフ・立ち絵の書き方は下の「[セリフと立ち絵（VOICEVOX）](#セリフと立ち絵voicevox)」。AI エージェント向けの手順は [AGENTS.md](AGENTS.md)。
 
 描画の重なり順は 下から「映像 → 映像系エフェクト → 重ねた映像 → Motion Prompt の要素 → 図形 → テキスト → 上乗せ系エフェクト」。
 `overlays` / `motions` / `shapes` / `texts` は配列の後ろのものほど手前に描かれます。
@@ -83,7 +88,9 @@ BGM の素材には **`beats`**（`{ "bpm": 120, "times": [拍の時刻（素材
 
 | キー | 既定値 | 説明 |
 | --- | --- | --- |
-| `text` | — | 文字。`\n` で改行。画面幅の 90% を超えると自動で折り返し |
+| `text` | — | 文字。`\n` で改行。画面幅の 90% を超えると自動で折り返し（句読点・閉じかっこは行の頭に来ない） |
+| `maxWidth` | 0.9 | 折り返す幅（画面の幅に対する割合） |
+| `fit` | なし | はみ出すとき文字を小さくして 1 行に収める（`true` で 0.75 倍まで、数字で下限の倍率）。それでも入らなければ同じくらいの長さの行に分ける |
 | `start` / `end` | — | 表示する時刻（動画全体の中での秒） |
 | `style` | `"telop"` | 下の表のスタイル名。指定すると色・書体などの既定値がまとめて入る |
 | `x` / `y` | 0.5 / 0.8 | 文字の中心の位置（左上が 0,0 / 右下が 1,1） |
@@ -276,7 +283,10 @@ Text・Shape・Overlay は **キーフレーム** `keys` で自由に動かせ�
 | `volume` | 0.6 | 音量（1 が元のまま） |
 | `fadeIn` / `fadeOut` | 0 / 1 | フェード秒数 |
 | `loop` | false | true なら動画の最後までくり返す |
-| `duck` | なし | 0〜1。動画の中で話している間だけ、音量をこの倍率に下げる（自動ダッキング。BGM なら 0.3 くらい） |
+| `duck` | なし | 0〜1。動画の中で話している間だけ、音量をこの倍率に下げる（自動ダッキング。BGM なら 0.3 くらい）。セリフの音声にも効く |
+| `end` | なし | `out` の代わりに、終わる時刻（動画全体の中での秒。`"@end"` などの参照も可）で長さを決める |
+| `compose` | なし | `{ "style": "kawaii", "seconds": 30 または "@end", "seed": 1, "energy": 0.6 }` と書くと、その長さにぴったりの BGM をかなでるのエンジンで作曲する（素材ファイル不要。スタイル：lofi / pop / edm / cinematic / wafu / rock / jazz / ballad / funk / ambient / trap / corporate / kawaii / epic / tension / comedy / acoustic） |
+| `speaker` | なし | セリフの音声のしるし（話者 ID）。立ち絵の口パクと BGM のダッキングに使う。dialogue から作ると自動で付く |
 
 ## 例：ショート動画（テロップ＋BGM）
 
@@ -326,6 +336,7 @@ node editor/tools/render.mjs project.json 素材フォルダ out.mp4            
 node editor/tools/render.mjs project.json 素材フォルダ still.png --still 3 # 3秒地点の静止画（構図の確認）
 node editor/tools/render.mjs project.json 素材フォルダ sheet.png --sheet 16 # 全体を16コマに分けた一覧（動きの確認）
 # オプション: --short 720|1080|1440|2160  --quality standard|high|max  --force（エラーがあっても書き出す）
+#           --bake baked.json（セリフを展開した JSON と音声を保存。アプリで開くとき用）  --voicevox URL（VOICEVOX ENGINE の場所）
 ```
 
 render.mjs は書き出し前に自動でチェックし、エラーがあれば止まります。アプリの「JSONを貼り付け」でも同じチェックが働きます。
@@ -435,3 +446,115 @@ Chromium が H.264 に対応していない環境では VP9/Opus で書き出さ
 - モーションブラー：プロジェクトに `"motionBlur": 8`（1 コマを 8 回に刻んで重ねる。0 でなし）
 
 作例：`examples/showreel.json`（素材ゼロ。映像・曲・効果音すべてこの JSON だけで作れる。`node editor/tools/render.mjs editor/examples/showreel.json 空のフォルダ out.mp4`）
+
+## セリフと立ち絵（VOICEVOX）
+
+ずんだもん・四国めたんなどの VOICEVOX の声で、セリフを JSON に書くだけで
+**音声・字幕・タイミング・立ち絵の口パク・クレジット表記** までそろいます（すべて無料）。
+
+```sh
+bash editor/tools/voicevox/setup.sh --accept-terms         # 最初に 1 回（VOICEVOX CORE を入れる。約 200MB・数秒）
+node editor/tools/voice.mjs --list                          # 使える声の一覧
+node editor/tools/render.mjs talk.json 素材フォルダ out.mp4  # セリフを音声にして書き出し（合成した音声はキャッシュされる）
+```
+
+VOICEVOX アプリ（または互換の ENGINE）が `http://127.0.0.1:50021` で動いていればそちらを優先して使います（`--voicevox URL` / 環境変数 `VOICEVOX_URL` で場所を指定）。
+
+```jsonc
+{
+  "width": 1920, "height": 1080,
+  "speakers": {
+    "zunda": { "voicevox": { "character": "ずんだもん", "style": "ノーマル", "speed": 1.1 }, "color": "#3a9d2f" },
+    "metan": { "voicevox": "四国めたん", "color": "#d63384" }
+  },
+  "dialogue": {
+    "lines": [
+      { "id": "hello", "speaker": "zunda", "text": "ずんだもんなのだ。" },
+      { "speaker": "metan", "text": "四国めたんよ。", "style": "あまあま" }
+    ]
+  },
+  "portraits": [
+    { "speaker": "zunda", "builtin": { "color": "#8fd16a", "accessory": "leaf" }, "x": 0.86, "h": 0.5 },
+    { "speaker": "metan", "builtin": { "color": "#f08bb4", "accessory": "ribbon" }, "x": 0.14, "h": 0.5, "flip": true }
+  ],
+  "texts": [ { "text": "見出し", "start": "@hello", "end": "@2.end", "style": "label", "y": 0.12 } ],
+  "audios": [ { "compose": { "style": "kawaii", "seconds": "@end" }, "start": 0, "volume": 0.3, "duck": 0.45 } ]
+}
+```
+
+### Speaker（speakers の中身）
+
+| キー | 説明 |
+| --- | --- |
+| `voicevox` | 声。`"ずんだもん"`（ノーマル）/ スタイル ID の数字 / `{ "character", "style", "id", "speed", "pitch", "intonation", "volume", "pre", "post", "pause" }`（speed 話速 1.0・pitch 高さ 0・intonation 抑揚 1.0・volume 1.0・pre/post 前後の無音秒・pause 句読点の間の倍率） |
+| `color` | 字幕のふちの色（話者ごとに色を変えると誰のセリフか分かる） |
+| `volume` | セリフの音声の音量（既定 1） |
+| `subtitle` | この人の字幕だけ変える Text の項目（例 `{ "y": 0.2 }`） |
+
+### dialogue
+
+| キー | 既定値 | 説明 |
+| --- | --- | --- |
+| `lines` | — | セリフの配列（`dialogue` に配列をそのまま書いてもよい） |
+| `start` | 0.3 | 最初のセリフの開始秒 |
+| `gap` | 0.25 | セリフとセリフの間（秒） |
+| `sentenceGap` | 0.12 | 1 つのセリフの中の文と文の間（秒） |
+| `tail` | 1.0 | 最後のセリフのあとの余白。`"@end"` = 最後のセリフの終わり + tail |
+| `split` | true | 「。！？」で文ごとに分けて合成し、字幕も文ごとに出す |
+| `subtitles` | 自動 | `false` で字幕なし。Text の項目を書くと全員の字幕の見た目を変えられる（例 `{ "y": 0.9, "size": 0.05 }`）。`hold: false` で次のセリフまで字幕を残さない |
+| `credit` | `"corner"` | クレジット表記（「VOICEVOX:ずんだもん」）。`"corner"` 右上に小さく / `"end"` 最後に大きく / `false` 動画内に出さない（説明欄に必ず書く） |
+| `creditStyle` | なし | クレジットの Text の項目を上書き |
+
+### line（セリフ 1 行）
+
+| キー | 説明 |
+| --- | --- |
+| `speaker` | 話者 ID（`speakers` のキー） |
+| `text` | セリフ（字幕にもなる） |
+| `read` | 読み（字幕と違う読ませ方をしたいとき。例 text `"AI"`・read `"エーアイ"`）。文の数が text と同じなら文ごとに対応 |
+| `id` | 時刻の参照に使う名前（なければ 1 から始まる番号） |
+| `style` / `styleId` | この行だけスタイルを変える（`"あまあま"` など / ID の数字） |
+| `speed` `pitch` `intonation` `volume` `pre` `post` `pause` | この行だけ声の調子を変える |
+| `at` | この行の開始時刻（秒か参照。例 `"@q.end+1.5"`）。以降の行はここから続く |
+| `wait` / `gap` | この行の前に足す間 / この行のあとの間（既定 dialogue.gap） |
+| `subtitle` | `false` で字幕なし、文字列なら字幕だけ差し替え |
+| `subtitleStyle` | この行の字幕の Text の項目を上書き |
+
+### 時刻の参照（"@…"）
+
+`start` / `end` などの時刻に、数字の代わりにセリフの時刻を書けます。セリフの長さが変わっても自動で合います。
+
+| 書き方 | 意味 |
+| --- | --- |
+| `"@hello"` | セリフ hello の話し始め（`"@3"` なら 3 行目） |
+| `"@hello.end"` | セリフ hello の話し終わり |
+| `"@hello+0.5"` / `"@hello.end-0.2"` | 足し引き（秒） |
+| `"@end"` | 動画の終わり（最後のセリフの終わり + tail） |
+| `"@last"` | 最後のセリフ |
+
+使える場所：texts / shapes / effects / gens / motions / portraits の `start`・`end`、overlays / audios の `start`・`end`、clips の `out`、audios の `compose.seconds`。
+書き出し時に、何秒から何秒に誰が話すかの表が出ます（`node editor/tools/voice.mjs talk.json` でも確認できる）。
+
+### Portrait（立ち絵）
+
+| キー | 既定値 | 説明 |
+| --- | --- | --- |
+| `speaker` | — | この立ち絵の話者 ID（その人の音声に合わせて口が動く） |
+| `builtin` | なし | 組み込みキャラ（画像なし）：`{ "color": "#8fd16a", "accessory": "leaf" \| "ears" \| "ribbon" \| "antenna" \| "none", "eyes": 色, "accent": おなかの色, "cheeks": false }` |
+| `image` | なし | 立ち絵の画像の素材 ID（透過 PNG）。口を閉じた絵 |
+| `mouth` | なし | 口の画像：`{ "open": 開いた口, "half": 半開き, "a" "i" "u" "e" "o": 母音ごと（あれば）, "closed": 閉じた口（layered のとき） }` |
+| `blink` | なし | 目を閉じた画像（4 秒に 1 回くらい、まばたき） |
+| `layered` | false | false：`mouth` / `blink` は全身の差し替え画像。true：体の画像の上に重ねるパーツ画像（同じ大きさの透過 PNG） |
+| `x` / `y` / `h` | 0.82 / 1 / 0.5 | 立ち絵の真ん中の横位置・足元の高さ・高さ（画面の高さに対する割合） |
+| `start` / `end` | 0 / 最後のセリフまで | 表示する時刻（参照も可） |
+| `flip` | false | 左右反転 |
+| `anim` | `slide` | 出入り：`slide` / `fade` / `pop` / `none` |
+| `talk` | `bounce` | 話し始めに小さく弾む（`none` でなし） |
+| `idle` | true | 呼吸のようにわずかに揺れる |
+| `dim` | 0.35 | ほかの人が話している間、これだけ暗くする（0 でなし） |
+| `opacity` | 1 | 不透明度 |
+
+口の形は VOICEVOX のモーラ（あ・い・う・え・お・ん）の時刻から決まります（素材の `lips`）。
+自分で用意した音声（`audios` に `speaker` を付けたもの）は、音量から口の開き具合を決めます。
+
+ずんだもん等の立ち絵画像は、それぞれの作者の利用規約に従ってください（このリポジトリには含めません）。

@@ -7,14 +7,19 @@
  *   --still 3     3秒地点の静止画（PNG）
  *   --sheet 12    全体を12コマに分けた一覧画像（PNG）
  *   --force       JSON にエラーがあっても書き出す
+ *   --bake b.json セリフ（dialogue）を展開した JSON を書き出す（音声の WAV は素材フォルダにコピー）
+ *   --voicevox URL  VOICEVOX ENGINE の場所（既定 http://127.0.0.1:50021。なければ tools/voicevox/setup.sh の VOICEVOX CORE）
+ *
+ * セリフ（speakers / dialogue）があれば、書き出しの前に VOICEVOX で音声にして、音声・字幕・口パクのデータ・クレジットを入れる
+ * （tools/voice.mjs）。"@セリフID" のような時刻の参照もここで数字になる。
  *
  * ヘッドレス Chromium（Playwright）で editor/render.html を開いて書き出す。
  * Chromium が H.264/AAC に対応していない場合は VP9/Opus で書き出され、ffmpeg があれば H.264/AAC に変換する。
  */
 import { createRequire } from 'node:module';
-import { readFileSync, readdirSync, existsSync, renameSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, renameSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve, extname, dirname } from 'node:path';
+import { join, resolve, extname, dirname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +36,8 @@ const still = flag('--still', null);
 const sheet = flag('--sheet', null);
 const force = args.includes('--force');
 if (force) args.splice(args.indexOf('--force'), 1);
+const bakeTo = flag('--bake', null);
+const voicevox = flag('--voicevox', null);
 const shortSide = Number(flag('--short', 1080));
 const quality = flag('--quality', 'high');
 const [projPath, mediaDir, outPath = 'out.mp4'] = args;
@@ -50,7 +57,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, r));
 const port = server.address().port;
 
-const project = JSON.parse(readFileSync(projPath, 'utf8'));
+let project = JSON.parse(readFileSync(projPath, 'utf8'));
 const { validateProject } = await import('../js/engine/validate.js');
 const check = validateProject(project);
 for (const e of check.errors) console.error(`✗ ${e}`);
@@ -59,7 +66,30 @@ if (check.errors.length && !force) {
   console.error(`JSON にエラーが ${check.errors.length} 件あります（--force で無視して書き出し）`);
   process.exit(1);
 }
-const files = readdirSync(mediaDir).map((f) => join(mediaDir, f));
+if (!existsSync(mediaDir)) mkdirSync(mediaDir, { recursive: true });
+const files = readdirSync(mediaDir).filter((f) => !f.startsWith('.')).map((f) => join(mediaDir, f)).filter((f) => statSync(f).isFile());
+
+// セリフを音声にして展開する（なければそのまま）
+const { prepareVoices, linesTable, bake } = await import('./voice.mjs');
+let prep;
+try {
+  prep = await prepareVoices(project, { voicevox });
+} catch (e) {
+  console.error(`✗ ${e.message}`);
+  process.exit(1);
+}
+project = prep.project;
+for (const f of prep.files) if (!files.some((x) => basename(x) === basename(f))) files.push(f);
+if (prep.lines.length) {
+  console.log(linesTable(prep));
+  const again = validateProject(project);
+  for (const e of again.errors) console.error(`✗ （展開後）${e}`);
+  if (again.errors.length && !force) process.exit(1);
+}
+if (bakeTo) {
+  bake(prep, bakeTo, mediaDir);
+  console.log(`展開した JSON: ${bakeTo}${prep.files.length ? `（音声 ${prep.files.length} 個を ${mediaDir} にコピー）` : ''}`);
+}
 
 const browser = await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
@@ -90,7 +120,14 @@ try {
       // SNS で確実に再生できるよう H.264 / AAC に変換
       const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outPath], { stdio: 'inherit' });
       if (r.status !== 0) throw new Error('ffmpeg での変換に失敗しました');
+      unlinkSync(tmp);
       console.log(`H.264/AAC に変換: ${outPath}`);
+    } else if (info.audioCodec && !/aac|mp4a/i.test(info.audioCodec) && hasFfmpeg) {
+      // 映像はそのまま、音声だけ AAC に（Opus の MP4 は iPhone や一部の SNS で音が出ないことがある）
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outPath], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error('ffmpeg での変換に失敗しました');
+      unlinkSync(tmp);
+      console.log(`音声を AAC に変換: ${outPath}`);
     } else {
       renameSync(tmp, outPath);
     }

@@ -9,6 +9,7 @@ import { TEXT_ANIMS, TEXT_EXITS, TEXT_LOOPS, CHAR_ORDERS, exitOf } from './engin
 import { SHAPES, EFFECTS, drawShape, shapeBox, withMotion, keyStates, itemEnd, ANIM_PROPS, GRADIENTS } from './engine/fx.js';
 import { loadCutout, cutoutReady } from './engine/cutout.js';
 import { validateProject } from './engine/validate.js';
+
 import { GRADES } from './engine/post.js';
 import { loadCatalog, catalogSync, loadPack, drawMotionElement, motionBox, normRef, element as motionElement } from './engine/motionlib.js';
 import { Player } from './player.js';
@@ -22,6 +23,9 @@ import { installTemplates } from './templates.js';
 import { beatTimeline } from './engine/beats.js';
 import { GENS } from './engine/gens/index.js';
 import { expandGenerated, synthFile } from './engine/synth.js';
+
+// セリフ（dialogue）は VOICEVOX で音声にする必要があるので、画面ではなくコマンドで展開する
+const DIALOGUE_NOTE = 'セリフ（dialogue）入りの JSON は、先に node editor/tools/render.mjs project.json 素材フォルダ --bake baked.json で音声にしてから、baked.json を読み込んでください';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, props = {}, ...children) => {
@@ -1723,6 +1727,7 @@ class App {
         class: 'btn primary wide', type: 'button', onclick: async () => {
           let data;
           try { data = JSON.parse(ta.value); } catch (err) { return toast('JSON として読めません：' + err.message, 5000); }
+          if (data.dialogue) return toast(DIALOGUE_NOTE, 8000);
           const v = validateProject({ ...data, media: { ...this.project.media, ...(data.media || {}) } });
           report.textContent = '';
           if (v.errors.length || v.warnings.length) {
@@ -1769,7 +1774,13 @@ class App {
       else if (m?.name && byName.has(m.name)) remap[id] = byName.get(m.name);
       else throw new Error(`素材「${m?.name || id}」がこのプロジェクトにありません`);
     }
+    for (const [id, m] of Object.entries(data.media || {})) {
+      const to = p.media[remap[id]];
+      if (to && m?.lips && !to.lips) p.media[remap[id]] = { ...to, lips: m.lips, ...(m.voice ? { voice: m.voice } : {}) };
+    }
     const fix = (x) => ({ ...x, media: remap[x.media] || x.media });
+    const re = (id) => (id ? remap[id] || id : id);
+    const fixPortrait = (x) => ({ ...x, image: re(x.image), blink: re(x.blink), mouth: x.mouth ? Object.fromEntries(Object.entries(x.mouth).map(([k, v]) => [k, re(v)])) : x.mouth });
     const merged = normalizeProject({
       ...p,
       ...data,
@@ -1779,6 +1790,7 @@ class App {
       audios: (data.audios || p.audios).map(fix),
       overlays: (data.overlays || p.overlays).map(fix),
       texts: data.texts || p.texts,
+      portraits: (data.portraits || p.portraits || []).map(fixPortrait),
     });
     for (const x of [...merged.clips, ...merged.audios, ...merged.overlays]) if (!merged.media[x.media]) throw new Error(`素材 ${x.media} が見つかりません`);
     this.change(() => { this.project = merged; });
@@ -1790,6 +1802,7 @@ class App {
   async importFromJson(file) {
     let data;
     try { data = JSON.parse(await file.text()); } catch { return toast('JSON を読み込めませんでした'); }
+    if (data.dialogue) return toast(DIALOGUE_NOTE, 8000);
     const names = Object.values(data.media || {}).map((m) => m.name);
     this.openSheet('素材を選ぶ', (body) => {
       body.append(
@@ -1818,6 +1831,9 @@ class App {
       if (!f) { missing.push(m.name); continue; }
       const meta = await lib.add(f, id);
       if (m.gen) meta.gen = m.gen;
+      // セリフの音声の口パク（lips）と声の情報は JSON のものを引き継ぐ
+      if (m.lips) meta.lips = m.lips;
+      if (m.voice) meta.voice = m.voice;
       project.media[id] = meta;
       await store.putMedia(project.id, meta, f);
     }

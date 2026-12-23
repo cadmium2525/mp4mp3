@@ -21,6 +21,7 @@ import { synthFile, expandGenerated } from './js/engine/synth.js';
 import { mixdown } from './js/engine/audio.js';
 import { AudioFeatures, needsAudio } from './js/engine/audiofeat.js';
 import { GENS } from './js/engine/gens/index.js';
+import { ensureLips } from './js/engine/lips.js';
 
 async function load(projectJson) {
   const project = expandGenerated({ ...projectJson, media: { ...projectJson.media } });
@@ -36,6 +37,8 @@ async function load(projectJson) {
     project.media[id] = { ...meta, ...m, duration: meta.duration, width: meta.width, height: meta.height, hasAudio: meta.hasAudio, kind: meta.kind };
   }
   const p = normalizeProject(project);
+  // セリフの音声に口パクのデータがなければ、音量から作る
+  await ensureLips(p, (id) => lib.decodeAudio(id, 48000));
   await loadFonts(p);
   await ensureMotions(p);
   const modes = new Set([...p.clips, ...p.overlays].map((x) => x.cutout?.mode).filter(Boolean));
@@ -63,7 +66,7 @@ async function frameAt(project, lib, layout, t, ctx) {
   for (const o of project.overlays) {
     if (t >= o.start && t < overlayEnd(o)) await get(o.id, o.media, Math.min(o.out, o.in + (t - o.start) * (o.speed || 1)));
   }
-  drawFrame(ctx, project, layout, t, (L) => srcs.get(L.clip.id), { audio: await featuresOf(project, lib, layout) });
+  drawFrame(ctx, project, layout, t, (L) => srcs.get(L.clip.id), { audio: await featuresOf(project, lib, layout), image: (id) => lib.imageOf(id) });
 }
 
 /** 音に連動する映像がある場合だけ、音声をミックスして解析する（1 回だけ） */

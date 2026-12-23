@@ -140,16 +140,17 @@ export async function exportVideo(project, lib, opts = {}) {
       }
       for (const o of activeOverlays(proj, t)) srcs.set(o.id, await readers.get(o.id).next());
       const getSrc = (L) => srcs.get(L.clip.id);
+      const image = (id) => lib.imageOf(id);
       if (blurN > 1) {
         // モーションブラー：1 コマの間を細かく刻んで描き、重ねて平均する（速い動きがなめらかに流れる）
         for (let i = 0; i < blurN; i++) {
           const ts = Math.max(0, t + ((i + 0.5) / blurN - 0.5) * shutter / fps);
-          drawFrame(sctx, proj, layout, ts, getSrc, { audio: features });
+          drawFrame(sctx, proj, layout, ts, getSrc, { audio: features, image });
           ctx.globalAlpha = 1 / (i + 1);
           ctx.drawImage(sub, 0, 0);
         }
         ctx.globalAlpha = 1;
-      } else drawFrame(ctx, proj, layout, t, getSrc, { audio: features });
+      } else drawFrame(ctx, proj, layout, t, getSrc, { audio: features, image });
       await videoSource.add(t, 1 / fps);
       if (k % 5 === 0) onProgress(k / frames, `書き出し中… ${Math.round((k / frames) * 100)}%`);
     }

@@ -136,6 +136,23 @@ export function voiceTimeline(project, layout, getBuffer, opts = {}) {
     const buf = getBuffer(o.media);
     if (buf) addFrom(buf, o.in, o.out, o.start, o.speed || 1);
   }
+  // セリフの音声（speaker 付きの音）も声として扱う（BGM の duck が効く）
+  for (const a of project.audios || []) {
+    if (!a.speaker || !(a.volume > 0)) continue;
+    const lips = project.media?.[a.media]?.lips;
+    if (lips?.length) {
+      // 口の形のデータがあれば、最初に口が開いてから最後に閉じるまでが話している範囲
+      const i0 = lips.findIndex((x) => x[1] !== 'N');
+      if (i0 < 0) continue;
+      let i1 = i0;
+      for (let i = i0; i < lips.length; i++) if (lips[i][1] !== 'N') i1 = i;
+      const from = Math.max(a.in || 0, lips[i0][0]), to = Math.min(a.out, lips[i1 + 1]?.[0] ?? a.out);
+      if (to > from) out.push([a.start + from - (a.in || 0), a.start + to - (a.in || 0)]);
+      continue;
+    }
+    const buf = getBuffer(a.media);
+    if (buf) addFrom(buf, a.in || 0, a.out, a.start, 1);
+  }
   return mergeRanges(out, 0.05);
 }
 

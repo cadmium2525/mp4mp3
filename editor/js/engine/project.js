@@ -4,6 +4,8 @@
  * 形式の説明は editor/PROJECT_FORMAT.md を参照。
  */
 
+import { newPortrait } from './portrait.js';
+
 export const FORMAT_VERSION = 1;
 
 export const PRESETS = {
@@ -284,6 +286,9 @@ export function projectDuration(project, layout = layoutClips(project)) {
   for (const m of project.motions || []) d = Math.max(d, m.end);
   for (const g of project.gens || []) d = Math.max(d, g.end);
   for (const e of project.effects || []) d = Math.max(d, e.end);
+  // 立ち絵（終わりを書いたときだけ）・セリフの音声は最後まで入れる
+  for (const p of project.portraits || []) if (p.end < 1e8) d = Math.max(d, p.end);
+  for (const a of project.audios) if (a.speaker) d = Math.max(d, a.start + (a.out - a.in));
   if (!d) {
     for (const a of project.audios) d = Math.max(d, a.start + (a.out - a.in));
   }
@@ -401,5 +406,6 @@ export function normalizeProject(p) {
     const m = proj.media[o.media] || { id: o.media, kind: 'video', duration: o.out ?? 3 };
     return newOverlay({ id: o.media, ...m }, o.start ?? 0, defined(o));
   });
+  proj.portraits = (p.portraits || []).map((x, i) => newPortrait({ x: i % 2 ? 0.18 : 0.82, ...defined(x) }));
   return proj;
 }

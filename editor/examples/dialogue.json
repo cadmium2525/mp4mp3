@@ -1,0 +1,45 @@
+{
+  "name": "ずんだもんと四国めたんの解説（作例）",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "background": "#10131c",
+  "fadeOut": 0.8,
+  "speakers": {
+    "zunda": { "name": "ずんだもん", "voicevox": { "character": "ずんだもん", "style": "ノーマル", "speed": 1.08 }, "color": "#3a9d2f" },
+    "metan": { "name": "四国めたん", "voicevox": { "character": "四国めたん", "style": "ノーマル" }, "color": "#d63384" }
+  },
+  "dialogue": {
+    "start": 0.8,
+    "gap": 0.3,
+    "tail": 1.2,
+    "lines": [
+      { "id": "hello", "speaker": "zunda", "text": "ずんだもんなのだ。今日は、AIが一人で動画を作る方法を紹介するのだ！" },
+      { "id": "q", "speaker": "metan", "text": "四国めたんよ。動画を作るのって、普通はすごく手間がかかるわよね？" },
+      { "id": "how", "speaker": "zunda", "text": "このツールなら、セリフをJSONに書くだけなのだ。声も字幕も口パクも、自動でそろうのだ。" },
+      { "id": "chart", "speaker": "metan", "text": "作業時間がこんなに減るなら、毎日でも投稿できそうね。" },
+      { "id": "bye", "speaker": "zunda", "text": "チャンネル登録よろしくなのだ！", "style": "あまあま", "wait": 0.2 }
+    ]
+  },
+  "gens": [
+    { "type": "aurora", "start": 0, "end": "@end", "z": "back", "opacity": 0.7, "params": { "dark": 0.85 } },
+    { "type": "chart", "start": "@chart", "end": "@chart.end+0.3", "x": 0.5, "y": 0.42, "w": 0.6, "h": 0.62, "params": { "title": "1本あたりの作業時間（分）", "data": [180, 25], "labels": ["手作業", "つなぐ"], "highlight": 1, "growDur": 1 } }
+  ],
+  "portraits": [
+    { "id": "pz", "speaker": "zunda", "builtin": { "color": "#8fd16a", "accessory": "leaf" }, "x": 0.86, "y": 1.0, "h": 0.52 },
+    { "id": "pm", "speaker": "metan", "builtin": { "color": "#f08bb4", "accessory": "ribbon" }, "x": 0.14, "y": 1.0, "h": 0.52, "flip": true, "anim": "pop" }
+  ],
+  "texts": [
+    { "text": "AIが一人で動画を作る方法", "start": "@hello", "end": "@q", "style": "label", "x": 0.5, "y": 0.12, "size": 0.06, "anim": "pop" },
+    { "text": "セリフを書くだけ", "start": "@how+0.4", "end": "@how.end", "style": "yellow", "x": 0.5, "y": 0.35, "size": 0.09, "anim": "stamp" },
+    { "text": "声・字幕・口パクが自動", "start": "@how+2.2", "end": "@how.end", "style": "pop", "x": 0.5, "y": 0.52, "size": 0.06, "anim": "pop" },
+    { "text": "チャンネル登録よろしく！", "start": "@bye", "end": "@end", "style": "gold", "x": 0.5, "y": 0.4, "size": 0.08, "anim": "drop" }
+  ],
+  "effects": [
+    { "type": "confetti", "start": "@bye", "end": "@end" }
+  ],
+  "audios": [
+    { "compose": { "style": "kawaii", "seconds": "@end", "seed": 2, "energy": 0.45 }, "start": 0, "volume": 0.3, "duck": 0.45, "fadeOut": 1 },
+    { "sfx": { "preset": "pop" }, "start": "@how+0.4", "volume": 0.5 }
+  ]
+}
