@@ -132,6 +132,8 @@ button { font: inherit; color: inherit; }
   position: absolute; top: 4px; font-size: 10px; color: var(--muted); transform: translateX(-50%);
   font-variant-numeric: tabular-nums;
 }
+.tl-ruler .beat { position: absolute; bottom: 0; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: rgba(255, 190, 80, 0.65); pointer-events: none; }
+.tl-ruler .beat.down { height: 9px; background: #ffb84f; }
 .tick::after { content: ""; position: absolute; left: 50%; top: 15px; width: 1px; height: 4px; background: var(--muted); }
 .tl-row { position: relative; margin-top: 6px; }
 .tl-video { height: 58px; }

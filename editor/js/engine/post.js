@@ -3,7 +3,7 @@
  * ブルーム（光のにじみ）・カラーグレーディング・レンズの色ずれ・放射ブラー・衝撃波など。
  * 2D キャンバスの絵をテクスチャにして、シェーダーを順にかけ、結果を 2D キャンバスへ戻す。
  */
-import { EFFECTS, withMotion } from './fx.js';
+import { EFFECTS, withMotion, beatPulse } from './fx.js';
 import { GL, program, pass, target, texture, bind, GLSL, rgb } from './gl.js';
 
 /** 仕上げエフェクトの一覧（EFFECTS に layer: 'post' として登録する） */
@@ -251,6 +251,7 @@ export function applyPost(ctx, W, H, effects, t, phase, audio) {
     if (((e.on || 'all') === 'video') !== (phase === 'video')) continue;
     let k = strength(e, t);
     if (e.react && audio) k *= Math.max(0, 1 + (e.react.amount ?? 1) * (audio.band(e.react.src || 'kick', t) - (e.react.base ?? 0.5)));
+    if (e.beat && e.type !== 'camera') k *= beatPulse(e, t);
     if (k <= 0 && e.type !== 'camera') continue;
     list.push([e, k]);
   }

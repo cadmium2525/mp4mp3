@@ -316,12 +316,34 @@ function strength(e, t) {
   return Math.max(0, Math.min(1, k)) * (e.intensity ?? 0.6);
 }
 
+/**
+ * 拍に合わせる効果（e.beat = { bpm, phase: 拍の時刻, every: 何拍ごと }）。
+ * 拍の瞬間を 0、次の拍の直前を 1 未満とする進み（0〜1）。拍に合わせないときは null
+ */
+export function beatPhase(e, t) {
+  const b = e.beat;
+  if (!b || !(b.bpm > 0)) return null;
+  const period = (60 / b.bpm) * (b.every || 1);
+  const x = (t - (b.phase || 0)) / period;
+  return x - Math.floor(x);
+}
+
+/** 拍の瞬間に強く、すぐ弱まる強さの倍率 */
+export function beatPulse(e, t) {
+  const ph = beatPhase(e, t);
+  return ph == null ? 1 : (1 - ph) ** 3;
+}
+
+// 自分で拍の動きを持つ効果（強さを掛けずに、拍の進みを使う）
+const BEAT_NATIVE = new Set(['zoompulse', 'flash']);
+
 export function applyEffects(ctx, W, H, effects, t, layer) {
   for (const e of effects) {
     if (t < e.start || t >= e.end) continue;
     const def = EFFECTS[e.type];
     if (!def || def.layer !== layer) continue;
-    const k = strength(e, t);
+    let k = strength(e, t);
+    if (e.beat && !BEAT_NATIVE.has(e.type)) k *= beatPulse(e, t);
     if (k <= 0) continue;
     ctx.save();
     try { EFFECT_FN[e.type](ctx, W, H, k, t, e); } finally { ctx.restore(); }
@@ -358,8 +380,8 @@ const EFFECT_FN = {
   },
   zoompulse(ctx, W, H, k, t, e) {
     const snap = snapshot(ctx);
-    const beat = (t - e.start) * 2; // 1秒に2回
-    const sc = 1 + k * 0.14 * (1 - (beat % 1)) ** 3;
+    const ph = beatPhase(e, t) ?? ((t - e.start) * 2) % 1; // 拍に合わせないときは 1秒に2回
+    const sc = 1 + k * 0.14 * (1 - ph) ** 3;
     ctx.translate(W / 2, H / 2);
     ctx.scale(sc, sc);
     ctx.drawImage(snap, -W / 2, -H / 2);
@@ -412,7 +434,9 @@ const EFFECT_FN = {
     ctx.fillRect(0, H - bar, W, bar);
   },
   flash(ctx, W, H, k, t, e) {
-    const p = Math.min(1, (t - e.start) / Math.max(0.05, e.end - e.start));
+    const ph = beatPhase(e, t);
+    // 拍に合わせるときは、拍ごとに短く光る
+    const p = ph != null ? Math.min(1, ph * 2.5) : Math.min(1, (t - e.start) / Math.max(0.05, e.end - e.start));
     ctx.globalAlpha = Math.min(1, (e.intensity ?? 0.8) * (1 - p) ** 2);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, W, H);

@@ -19,13 +19,13 @@ const MOTION_MAX = 120; // Motion Prompt の要素数（取り込み時点）
 const KEYS = {
   top: ['version', 'id', 'name', 'width', 'height', 'fps', 'background', 'fadeOut', 'media', 'clips', 'texts', 'audios', 'overlays', 'motions', 'shapes', 'gens', 'effects', 'motionBlur', 'updatedAt'],
   motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
-  media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'gen'],
+  media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'beats', 'gen'],
   clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'fit', 'zoom', 'x', 'y', 'kenburns', 'filter', 'transition', 'cutout'],
   text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap'],
   shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease'],
   overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout'],
   gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
-  effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation'],
+  effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation'],
   audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'auto'],
 };
 
@@ -182,6 +182,10 @@ export function validateProject(p) {
     enumOf(e.type, Object.keys(EFFECTS), `${path}.type`);
     timing(e, path, e.end);
     num(e.intensity, `${path}.intensity`, { min: 0, max: 1 });
+    if (e.beat != null) {
+      if (typeof e.beat !== 'object' || !isNum(e.beat.bpm) || e.beat.bpm <= 0) err(`${path}.beat`, '{ "bpm": 120, "phase": 最初の拍の秒, "every": 何拍ごと } で指定してください');
+      else { num(e.beat.phase, `${path}.beat.phase`); num(e.beat.every, `${path}.beat.every`, { min: 0.25, max: 16 }); }
+    }
     // カメラワークは keys / to でズーム・移動・回転を動かす（書き方を間違えると画面が映らなくなるので確かめる）
     if (e.type === 'camera') motion(e, path, isNum(e.start) && isNum(e.end) ? e.end - e.start : null);
   });

@@ -123,6 +123,20 @@ export class Timeline {
       tick.textContent = fmtShort(t);
       this.ruler.append(tick);
     }
+    // ビートの印（拍は小さく、小節の頭は大きく。詰まりすぎるときは小節の頭だけ）
+    this.beats = this.app.beatMarks?.() || [];
+    if (this.beats.length > 1) {
+      const gap = (this.beats[this.beats.length - 1].t - this.beats[0].t) / (this.beats.length - 1);
+      const all = gap * pps >= 7, downs = gap * 4 * pps >= 7;
+      const frag = document.createDocumentFragment();
+      for (const b of this.beats) {
+        if (!(all || (downs && b.down))) continue;
+        const m = el('i', b.down ? 'beat down' : 'beat');
+        m.style.left = `${pad + b.t * pps}px`;
+        frag.append(m);
+      }
+      this.ruler.append(frag);
+    }
 
     // 動画トラック
     const vrow = this.rows.clip;

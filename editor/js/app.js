@@ -16,6 +16,8 @@ import { Timeline } from './timeline.js';
 import * as store from './store.js';
 import { installExtras } from './extras.js';
 import { installTalk } from './talk.js';
+import { installMusic } from './music.js';
+import { beatTimeline } from './engine/beats.js';
 import { GENS } from './engine/gens/index.js';
 import { expandGenerated, synthFile } from './engine/synth.js';
 
@@ -65,6 +67,7 @@ const ICONS = {
   pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
   mp: '<path d="M4 17c3-9 6 4 9-4s5-3 7-5"/><circle cx="20" cy="8" r="1.5"/><path d="M4 21h16"/>',
   anim: '<path d="M4 17l4-9 4 6 3-4 5 7"/><path d="M4 20h16"/>',
+  beat: '<path d="M3 15h3l2-6 3 10 3-14 2 10h5"/>',
   cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.2a2.5 2.5 0 100 3.6M17 10.2a2.5 2.5 0 100 3.6"/>',
   silence: '<path d="M3 12h2M7 8v8M10 10v4M14 12h3M20 9v6"/><path d="M12.5 5v14" stroke-dasharray="2 2"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>',
@@ -84,7 +87,7 @@ class App {
       onTime: (t) => this.#onTime(t),
       onState: (on) => document.body.classList.toggle('playing', on),
     });
-    this.player.onAudioReady = () => this.timeline?.render();
+    this.player.onAudioReady = () => { this.timeline?.render(); this.autoBeats?.(); };
     // Motion Prompt の一覧やパックを読み込み終えたら、タイムラインの名前を出し直す
     window.addEventListener('motionready', () => this.timeline?.render());
     this.timeline = new Timeline($('#timeline'), this);
@@ -511,6 +514,16 @@ class App {
   }
 
   /** タイムライン上のドラッグ（つまみ・移動）を反映 */
+  /** ドラッグ中の時刻を、近く（10px 以内）の再生ヘッドやビートの印に吸い付ける */
+  snapTime(v) {
+    const tol = 10 / this.timeline.pps;
+    let best = v, bd = tol;
+    const near = (x) => { const d = Math.abs(x - v); if (d < bd) { bd = d; best = x; } };
+    near(this.player.t);
+    for (const b of this.timeline.beats || []) { if (b.t > v + tol) break; if (b.t >= v - tol) near(b.t); }
+    return best;
+  }
+
   applyDrag(type, item, orig, mode, dt) {
     const p = this.project;
     if (type === 'clip') {
@@ -523,9 +536,17 @@ class App {
         else item.in = Math.min(orig.out - 0.2, Math.max(0, orig.in + dt * sp));
       } else if (mode === 'right') {
         item.out = Math.max(item.in + 0.2, Math.min(maxOut, orig.out + dt * sp));
+        // 終わりをビートに吸い付ける
+        if (this.timeline.beats?.length) {
+          const L = layoutClips(p).find((x) => x.clip === item);
+          if (L) {
+            const end = this.snapTime(L.end);
+            if (end !== L.end) item.out = Math.max(item.in + 0.2, Math.min(maxOut, item.in + (end - L.start) * sp));
+          }
+        }
       }
     } else if (type === 'text' || type === 'shape' || type === 'effect' || type === 'motion' || type === 'gen') {
-      const snap = (v) => (Math.abs(v - this.player.t) * this.timeline.pps < 10 ? this.player.t : v);
+      const snap = (v) => this.snapTime(v);
       if (mode === 'left') item.start = Math.max(0, Math.min(orig.end - 0.2, snap(orig.start + dt)));
       if (mode === 'right') item.end = Math.max(orig.start + 0.2, snap(orig.end + dt));
       if (mode === 'move') {
@@ -537,7 +558,7 @@ class App {
       const media = p.media[item.media];
       const sp = item.speed || 1;
       const isImg = media?.kind === 'image';
-      const snap = (v) => (Math.abs(v - this.player.t) * this.timeline.pps < 10 ? this.player.t : v);
+      const snap = (v) => this.snapTime(v);
       if (mode === 'left') {
         if (isImg) {
           const ns = Math.min(orig.start + (orig.out - orig.in) - 0.2, Math.max(0, snap(orig.start + dt)));
@@ -559,7 +580,7 @@ class App {
         item.start = Math.max(0, orig.start + (ni - orig.in));
       }
       if (mode === 'right') item.out = Math.max(item.in + 0.2, Math.min(media.duration, orig.out + dt));
-      if (mode === 'move') item.start = Math.max(0, orig.start + dt);
+      if (mode === 'move') item.start = Math.max(0, item.sfx || media?.gen?.sfx ? this.snapTime(orig.start + dt) : orig.start + dt);
     }
     this.live();
   }
@@ -599,6 +620,7 @@ class App {
       if (!isImg) tool('speed', '速度', () => this.openInspector('speed'));
       if (!isImg) tool('volume', '音量', () => this.openInspector('volume'));
       if (c && this.clipHasVoice(c)) tool('silence', '無音カット', () => this.silenceCutDialog(sel.id));
+      if (this.project.audios.some((a) => !a.sfx && (a.loop || a.out - a.in >= 6))) tool('beat', 'ビート', () => this.beatClipDialog(sel.id));
       tool('frame', '表示', () => this.openInspector('frame'));
       tool('color', '色調整', () => this.openInspector('color'));
       tool('cut', '切り抜き', () => this.openInspector('cutout'));
@@ -633,7 +655,9 @@ class App {
       if (sel.type === 'shape') tool('front', '最前面へ', () => this.bringToFront());
       tool('del', '削除', () => this.deleteSelected(), 'danger');
     } else if (sel.type === 'audio') {
+      const a = this.findItem('audio', sel.id);
       tool('volume', '音量・フェード', () => this.openInspector());
+      if (a && !a.sfx && (a.loop || a.out - a.in >= 6)) tool('beat', 'ビート', () => this.beatDialog(sel.id));
       tool('split', '分割', () => this.splitAtPlayhead());
       tool('dup', '複製', () => this.duplicateSelected());
       tool('del', '削除', () => this.deleteSelected(), 'danger');
@@ -650,7 +674,7 @@ class App {
     // 条件つきの部品（cond ? 部品 : null）をそのまま並べられるように、null / false は飛ばす（そのままだと「null」と表示される）
     if (!body.appendSkipsNull) {
       const append = body.append.bind(body);
-      body.append = (...els) => append(...els.filter((x) => x != null && x !== false));
+      body.append = (...els) => append(...els.flat(2).filter((x) => x != null && x !== false));
       body.appendSkipsNull = true;
     }
     sheet.classList.toggle('tall', tall);
@@ -1490,11 +1514,28 @@ class App {
         e.type === 'grade' ? this.seg('色あい', Object.entries(GRADES).map(([k, g]) => [k, g.label]), e.params?.preset || 'cinematic', (v) => { e.params = { ...(e.params || {}), preset: v }; }) : null,
         EFFECTS[e.type]?.layer === 'post' ? this.seg('かける範囲', [['all', '画面全体'], ['video', '映像だけ（文字などは除く）']], e.on || 'all', (v) => { e.on = v; }) : null,
         EFFECTS[e.type]?.layer === 'post' ? this.seg('音に反応', [['', 'しない'], ['kick', 'キック'], ['bass', '低音'], ['level', '全体の音量']], e.react?.src || '', (v) => { if (v) e.react = { src: v, amount: 1 }; else delete e.react; }) : null,
+        this.#beatSection(e, reopen),
         this.#timingButtons(e, reopen),
         h('div', { class: 'sec' }, h('button', { class: 'btn', type: 'button', onclick: () => { this.player.seek(e.start); this.player.play(); } }, '▶ この部分を再生')),
       );
       this.#seekInto(e);
     });
+  }
+
+  /** 効果を BGM の拍に合わせる（e.beat） */
+  #beatSection(e, reopen) {
+    if (e.type === 'camera') return null;
+    const marks = beatTimeline(this.project, this.player.duration);
+    if (!e.beat && marks.length < 2) return null;
+    const grid = () => {
+      const a = this.project.audios.find((x) => this.project.media[x.media]?.beats && !x.sfx);
+      const down = marks.find((x) => x.down) || marks[0];
+      return a && down ? { bpm: this.project.media[a.media].beats.bpm, phase: down.t } : null;
+    };
+    return [
+      this.toggle('BGM の拍に合わせる', !!e.beat, (v) => { if (v) { const g = grid(); if (g) e.beat = { ...g, every: 1 }; } else delete e.beat; setTimeout(reopen); }),
+      e.beat ? this.seg('間隔', [[1, '毎拍'], [2, '2拍'], [4, '1小節']], e.beat.every || 1, (v) => { e.beat = { ...e.beat, every: v }; }) : null,
+    ];
   }
 
   openProjectSettings() {
@@ -2044,6 +2085,7 @@ function toast(msg, ms = 2400) {
 
 installExtras(App, { h, toast });
 installTalk(App, { h, toast });
+installMusic(App, { h, toast });
 window.app = new App();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
