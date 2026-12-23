@@ -4,7 +4,7 @@
  */
 import { TRANSITIONS, TEXT_STYLES } from './project.js';
 import { SHAPES, EFFECTS, EASINGS, ANIM_PROPS, GRADIENTS } from './fx.js';
-import './post.js'; // 仕上げエフェクトを EFFECTS に登録
+import { GRADES } from './post.js'; // 仕上げエフェクトを EFFECTS に登録
 import { GENS, PALETTES, BLENDS } from './gens/index.js';
 import { TEXT_ANIMS, TEXT_EXITS, TEXT_LOOPS, CHAR_ORDERS } from './text.js';
 import './gens/all.js';
@@ -20,10 +20,10 @@ const KEYS = {
   top: ['version', 'id', 'name', 'width', 'height', 'fps', 'background', 'fadeOut', 'media', 'clips', 'texts', 'audios', 'overlays', 'motions', 'shapes', 'gens', 'effects', 'motionBlur', 'updatedAt'],
   motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
   media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'beats', 'gen'],
-  clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'fit', 'zoom', 'x', 'y', 'kenburns', 'filter', 'transition', 'cutout'],
+  clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'fit', 'fill', 'zoom', 'x', 'y', 'kenburns', 'filter', 'look', 'lookAmount', 'transition', 'cutout'],
   text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap'],
   shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease'],
-  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout'],
+  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout'],
   gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
   effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation'],
   audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'auto'],
@@ -101,6 +101,15 @@ export function validateProject(p) {
     if (d && media[c.media]?.kind !== 'image' && isNum(c.out) && c.out > d + 0.05) warn(`${path}.out`, `素材の長さ（${d.toFixed(2)}秒）を超えています`);
     num(c.speed, `${path}.speed`, { min: 0.1, max: 8 });
     enumOf(c.fit, ['cover', 'contain'], `${path}.fit`);
+    enumOf(c.fill, ['color', 'blur'], `${path}.fill`);
+    enumOf(c.look, Object.keys(GRADES), `${path}.look`);
+    num(c.lookAmount, `${path}.lookAmount`, { min: 0, max: 1 });
+    if (c.filter) {
+      num(c.filter.brightness, `${path}.filter.brightness`, { min: 0, max: 3 });
+      num(c.filter.contrast, `${path}.filter.contrast`, { min: 0, max: 3 });
+      num(c.filter.saturation, `${path}.filter.saturation`, { min: 0, max: 3 });
+      num(c.filter.temp, `${path}.filter.temp`, { min: -1, max: 1 });
+    }
     if (c.transition) enumOf(c.transition.type, Object.keys(TRANSITIONS), `${path}.transition.type`);
     cutoutCheck(c.cutout, `${path}.cutout`);
   });
@@ -145,6 +154,9 @@ export function validateProject(p) {
     num(o.start, `${path}.start`, { min: 0 });
     if (isNum(o.in) && isNum(o.out) && o.out <= o.in) err(path, `out（${o.out}）は in（${o.in}）より後にしてください`);
     enumOf(o.mask, ['none', 'round', 'circle'], `${path}.mask`);
+    num(o.h, `${path}.h`, { min: 0.01, max: 10 });
+    num(o.panX, `${path}.panX`, { min: -0.5, max: 0.5 });
+    num(o.panY, `${path}.panY`, { min: -0.5, max: 0.5 });
     enumOf(o.anim, ANIM_SHAPE, `${path}.anim`);
     enumOf(o.loop, LOOPS, `${path}.loop`);
     cutoutCheck(o.cutout, `${path}.cutout`);

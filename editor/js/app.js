@@ -17,6 +17,7 @@ import * as store from './store.js';
 import { installExtras } from './extras.js';
 import { installTalk } from './talk.js';
 import { installMusic } from './music.js';
+import { installVisual } from './visual.js';
 import { beatTimeline } from './engine/beats.js';
 import { GENS } from './engine/gens/index.js';
 import { expandGenerated, synthFile } from './engine/synth.js';
@@ -68,6 +69,10 @@ const ICONS = {
   mp: '<path d="M4 17c3-9 6 4 9-4s5-3 7-5"/><circle cx="20" cy="8" r="1.5"/><path d="M4 21h16"/>',
   anim: '<path d="M4 17l4-9 4 6 3-4 5 7"/><path d="M4 20h16"/>',
   beat: '<path d="M3 15h3l2-6 3 10 3-14 2 10h5"/>',
+  freeze: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
+  sticker: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  splitscr: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h9"/>',
+  still: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.2a2.5 2.5 0 100 3.6M17 10.2a2.5 2.5 0 100 3.6"/>',
   silence: '<path d="M3 12h2M7 8v8M10 10v4M14 12h3M20 9v6"/><path d="M12.5 5v14" stroke-dasharray="2 2"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>',
@@ -601,9 +606,11 @@ class App {
     if (!sel) {
       tool('media', '素材を追加', () => this.addMediaDialog());
       tool('text', 'テキスト', () => this.addText());
+      tool('sticker', 'スタンプ', () => this.stickerDialog());
       tool('cc', '字幕', () => this.captionDialog());
       tool('mp', 'モーション', () => this.addMotionDialog());
       tool('pip', 'ワイプ', () => $('#fileOverlay').click());
+      tool('splitscr', '画面分割', () => this.splitScreenDialog());
       tool('shape', '図形', () => this.addShapeDialog());
       tool('fx', 'エフェクト', () => this.addEffectDialog());
       tool('gen', 'ジェネレーター', () => this.addGenDialog());
@@ -621,8 +628,9 @@ class App {
       if (!isImg) tool('volume', '音量', () => this.openInspector('volume'));
       if (c && this.clipHasVoice(c)) tool('silence', '無音カット', () => this.silenceCutDialog(sel.id));
       if (this.project.audios.some((a) => !a.sfx && (a.loop || a.out - a.in >= 6))) tool('beat', 'ビート', () => this.beatClipDialog(sel.id));
+      if (!isImg) tool('freeze', 'フリーズ', () => this.freezeFrame(sel.id));
       tool('frame', '表示', () => this.openInspector('frame'));
-      tool('color', '色調整', () => this.openInspector('color'));
+      tool('color', 'フィルター・色', () => this.openInspector('color'));
       tool('cut', '切り抜き', () => this.openInspector('cutout'));
       tool('trans', '切替効果', () => this.openTransition(sel.id));
       tool('left', '前へ', () => this.moveClip(-1));
@@ -781,7 +789,7 @@ class App {
   #clipSheet(c, section) {
     const media = this.project.media[c.media];
     const isImg = media?.kind === 'image';
-    const titles = { speed: '速度', volume: '音量', frame: '表示', color: '色調整', cutout: '切り抜き' };
+    const titles = { speed: '速度', volume: '音量', frame: '表示', color: 'フィルター・色', cutout: '切り抜き' };
     this.openSheet(titles[section] || 'クリップ', (body) => {
       const secs = {
         speed: () => [
@@ -798,7 +806,8 @@ class App {
             h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.silenceCutDialog(c.id); } }, '無音カット…'))),
         ],
         frame: () => [
-          this.seg('画面への収め方', [['cover', '画面いっぱい'], ['contain', '全体を表示']], c.fit, (v) => { c.fit = v; }),
+          this.seg('画面への収め方', [['cover', '画面いっぱい'], ['contain', '全体を表示']], c.fit, (v) => { c.fit = v; setTimeout(() => { this.closeSheet(); this.openInspector('frame'); }); }),
+          c.fit === 'contain' ? this.seg('余白', [['color', '背景色'], ['blur', 'ぼかした映像で埋める']], c.fill || 'color', (v) => { if (v === 'blur') c.fill = 'blur'; else delete c.fill; }) : null,
           this.slider('拡大', c.zoom, 1, 3, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => { c.zoom = v; }),
           this.slider('左右の位置', c.x, -0.5, 0.5, 0.005, (v) => `${Math.round(v * 100)}`, (v) => { c.x = v; }),
           this.slider('上下の位置', c.y, -0.5, 0.5, 0.005, (v) => `${Math.round(v * 100)}`, (v) => { c.y = v; }),
@@ -807,10 +816,12 @@ class App {
           h('div', { class: 'sec' }, h('button', { class: 'btn', type: 'button', onclick: () => { this.change(() => { c.zoom = 1; c.x = 0; c.y = 0; }); this.closeSheet(); this.openInspector('frame'); } }, '位置と拡大をリセット')),
         ],
         color: () => [
+          ...this.lookPicker(c, () => { this.closeSheet(); this.openInspector('color'); }),
           this.slider('明るさ', c.filter.brightness, 0.3, 1.8, 0.01, (v) => `${Math.round((v - 1) * 100)}`, (v) => { c.filter.brightness = v; }),
           this.slider('コントラスト', c.filter.contrast, 0.3, 1.8, 0.01, (v) => `${Math.round((v - 1) * 100)}`, (v) => { c.filter.contrast = v; }),
           this.slider('彩度', c.filter.saturation, 0, 2, 0.01, (v) => `${Math.round((v - 1) * 100)}`, (v) => { c.filter.saturation = v; }),
-          this.seg('プリセット', [['n', '元に戻す'], ['v', 'あざやか'], ['m', 'モノクロ'], ['s', 'しっとり'], ['b', '明るく']], null, (v) => {
+          this.slider('色温度', c.filter.temp ?? 0, -1, 1, 0.01, (v) => (Math.abs(v) < 0.005 ? '0' : v > 0 ? `あたたかく ${Math.round(v * 100)}` : `つめたく ${Math.round(-v * 100)}`), (v) => { c.filter.temp = Math.abs(v) < 0.005 ? 0 : v; }),
+          this.seg('調整のプリセット', [['n', '元に戻す'], ['v', 'あざやか'], ['m', 'モノクロ'], ['s', 'しっとり'], ['b', '明るく']], null, (v) => {
             c.filter = {
               n: { brightness: 1, contrast: 1, saturation: 1 },
               v: { brightness: 1.03, contrast: 1.1, saturation: 1.35 },
@@ -820,6 +831,7 @@ class App {
             }[v];
             setTimeout(() => { this.closeSheet(); this.openInspector('color'); });
           }),
+          h('div', { class: 'sec' }, h('button', { class: 'btn', type: 'button', onclick: () => this.copyColorToAll(c) }, '全部のクリップを同じ色にする')),
         ],
         cutout: () => [
           ...this.#cutoutSection(c, 'clip', () => { this.closeSheet(); this.openInspector('cutout'); }),
@@ -1423,6 +1435,9 @@ class App {
       body.append(
         h('p', { class: 'note' }, media?.name || ''),
         this.slider('大きさ', this.cur(o).w, 0.05, 1.6, 0.01, (v) => `${Math.round(v * 100)}`, (v) => { this.kfTarget(o).w = v; }),
+        o.h > 0 ? this.slider('枠の高さ', o.h, 0.05, 3, 0.01, (v) => `${Math.round(v * 100)}`, (v) => { o.h = v; }) : null,
+        o.h > 0 ? this.slider('中身の位置（左右）', o.panX || 0, -0.5, 0.5, 0.01, (v) => `${Math.round(v * 200)}`, (v) => { o.panX = v; }) : null,
+        o.h > 0 ? this.slider('中身の位置（上下）', o.panY || 0, -0.5, 0.5, 0.01, (v) => `${Math.round(v * 200)}`, (v) => { o.panY = v; }) : null,
         this.slider('回転', this.cur(o).rotation || 0, -180, 180, 1, (v) => `${Math.round(v)}°`, (v) => { this.kfTarget(o).rotation = v; }),
         this.slider('不透明度', this.cur(o).opacity ?? 1, 0.05, 1, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => { this.kfTarget(o).opacity = v; }),
         this.seg('形', [['none', '四角'], ['round', '角丸'], ['circle', '丸']], o.mask, (v) => { o.mask = v; }),
@@ -1511,6 +1526,7 @@ class App {
         this.seg('種類', Object.entries(EFFECTS).map(([k, d]) => [k, `${d.icon} ${d.label}`]), e.type, (v) => { e.type = v; }),
         this.slider('強さ', e.intensity ?? 0.6, 0.05, 1, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => { e.intensity = v; }),
         ...(EFFECTS[e.type]?.params || []).map(([k, label, min, max, step, def]) => this.slider(label, e.params?.[k] ?? def, min, max, step, (v) => String(Math.round(v * 100) / 100), (v) => { e.params = { ...(e.params || {}), [k]: v }; })),
+        EFFECTS[e.type]?.colors ? this.swatches('色', ['#000000', '#ffffff', '#ff2d55', '#ffe14d', '#3ddcff'], e.params?.color || '#000000', (v) => { e.params = { ...(e.params || {}), color: v }; }) : null,
         e.type === 'grade' ? this.seg('色あい', Object.entries(GRADES).map(([k, g]) => [k, g.label]), e.params?.preset || 'cinematic', (v) => { e.params = { ...(e.params || {}), preset: v }; }) : null,
         EFFECTS[e.type]?.layer === 'post' ? this.seg('かける範囲', [['all', '画面全体'], ['video', '映像だけ（文字などは除く）']], e.on || 'all', (v) => { e.on = v; }) : null,
         EFFECTS[e.type]?.layer === 'post' ? this.seg('音に反応', [['', 'しない'], ['kick', 'キック'], ['bass', '低音'], ['level', '全体の音量']], e.react?.src || '', (v) => { if (v) e.react = { src: v, amount: 1 }; else delete e.react; }) : null,
@@ -1571,6 +1587,7 @@ class App {
         h('p', { class: 'note' }, '編集内容（テロップの文字・タイミング、カット位置、話していない区間など）を文字データとしてやり取りできます。素材ファイル自体は含まれませんが、「コマ一覧の画像」を一緒に送ると映像の中身も伝わります。'),
         h('div', { class: 'sec' }, h('div', { class: 'row-btns' },
           h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.openProjectSettings(); } }, '比率・設定'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.saveStill(); } }, '今のコマを画像で保存'),
           h('button', { class: 'btn', type: 'button', onclick: () => { this.closeSheet(); this.leave(); } }, 'プロジェクト一覧へ'))),
       );
     });
@@ -1804,6 +1821,7 @@ class App {
         h('div', { class: 'sec' }, info),
         h('div', { class: 'sec' }, go, bar, status),
         area,
+        h('div', { class: 'sec' }, h('button', { class: 'btn wide', type: 'button', onclick: () => { this.closeSheet(); this.saveStill(); } }, '今のコマを画像で保存（サムネイル用）')),
         h('p', { class: 'note' }, '書き出し中は画面を閉じたり、ほかのアプリに切り替えたりしないでください。長い動画や 4K は時間がかかります。'),
       );
       supportedCodecs(1080, 1920).then((c) => {
@@ -2086,6 +2104,7 @@ function toast(msg, ms = 2400) {
 installExtras(App, { h, toast });
 installTalk(App, { h, toast });
 installMusic(App, { h, toast });
+installVisual(App, { h, toast, downloadBlob });
 window.app = new App();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

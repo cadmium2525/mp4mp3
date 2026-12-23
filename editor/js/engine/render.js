@@ -13,7 +13,7 @@ import { drawText, measureText, textBounds } from './text.js';
 export { drawText, measureText };
 import { drawGen } from './gens/index.js';
 import './gens/all.js';
-import { applyPost } from './post.js';
+import { applyPost, applyLook, GRADES } from './post.js';
 export { FONTS };
 
 let filterSupported = null;
@@ -69,13 +69,19 @@ export function drawFrame(ctx, project, layout, t, getSource, opts = {}) {
     if (!src) continue;
     const p = L.dur > 0 ? Math.min(1, Math.max(0, (t - L.start) / L.dur)) : 0;
     const cut = L.clip.cutout?.mode ? cutout(src, L.clip.cutout, L.clip.id, mt, opts) : null;
-    if (item.ry) {
-      // 3D トランジション：いったん下書きに描いてから回転して描く
+    const look = needsLook(L.clip, ctx);
+    if (item.ry || look) {
+      // 3D トランジション・ルック：いったん下書きに描いてから、色を整えたり回転したりして描く
       const { canvas, ctx: lc } = layerCanvas('clip', W, H);
-      drawMedia(lc, W, H, src, cut, L.clip, p, { ...item, alpha: 1 }, project.background);
+      drawMedia(lc, W, H, src, cut, L.clip, p, { ...item, alpha: 1 }, project.background, look);
+      if (look) {
+        const g = applyLook(canvas, L.clip, W, H);
+        if (g) { lc.globalCompositeOperation = 'copy'; lc.drawImage(g, 0, 0); lc.globalCompositeOperation = 'source-over'; }
+      }
       ctx.save();
       ctx.globalAlpha = item.alpha;
-      draw3D(ctx, canvas, { x: 0, y: 0, w: W, h: H }, W / 2, H / 2, { ry: item.ry, zc: item.cube ? W / 2 : 0, perspective: 1.6 }, W, H);
+      if (item.ry) draw3D(ctx, canvas, { x: 0, y: 0, w: W, h: H }, W / 2, H / 2, { ry: item.ry, zc: item.cube ? W / 2 : 0, perspective: 1.6 }, W, H);
+      else ctx.drawImage(canvas, 0, 0);
       ctx.restore();
     } else {
       drawMedia(ctx, W, H, src, cut, L.clip, p, item, project.background);
@@ -97,6 +103,8 @@ export function drawFrame(ctx, project, layout, t, getSource, opts = {}) {
   for (const o of project.overlays || []) drawOverlay(ctx, W, H, o, t, getSource, opts);
   for (const m of project.motions || []) drawMotion(ctx, W, H, m, t);
   for (const s of project.shapes || []) with3D(ctx, W, H, s, t, (c) => drawShape(c, W, H, s, t), () => shapeBox(W, H, s, t));
+  // ワイプや図形の上・文字の下にかける効果（集中線など）
+  applyEffects(ctx, W, H, effects, t, 'over');
   for (const tx of project.texts) {
     if (tx.id === opts.hideTextId) continue;
     with3D(ctx, W, H, tx, t, (c) => drawText(c, W, H, tx, t), () => textBounds(ctx, W, H, tx, t));
@@ -119,6 +127,16 @@ function with3D(ctx, W, H, item, t, draw, bounds) {
   draw3D(ctx, canvas, { x: b.cx - r, y: b.cy - r, w: r * 2, h: r * 2 }, b.cx, b.cy, { rx: m.rx, ry: m.ry, perspective: m.perspective, backface: true }, W, H);
 }
 
+/** クリップの色を GPU でかけるか（ルック・色温度があるとき。ctx.filter が使えない端末では明るさなども） */
+function needsLook(clip, ctx) {
+  if (clip.look && GRADES[clip.look] && (clip.lookAmount ?? 1) > 0) return true;
+  const f = clip.filter;
+  if (!f) return false;
+  if (f.temp) return true;
+  const plain = (f.brightness ?? 1) !== 1 || (f.contrast ?? 1) !== 1 || (f.saturation ?? 1) !== 1;
+  return plain && !supportsFilter(ctx);
+}
+
 function blurDraw(ctx, src, x, y, w, h, amount) {
   if (supportsFilter(ctx)) {
     ctx.filter = `blur(${amount}px)`;
@@ -132,7 +150,7 @@ function blurDraw(ctx, src, x, y, w, h, amount) {
   ctx.drawImage(c.canvas, x, y, w, h);
 }
 
-function drawMedia(ctx, W, H, src, cut, clip, p, item, bg) {
+function drawMedia(ctx, W, H, src, cut, clip, p, item, bg, gpuColor = false) {
   const sw = src.width, sh = src.height;
   if (!sw || !sh) return;
   const fit = clip.fit === 'contain' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh);
@@ -153,9 +171,21 @@ function drawMedia(ctx, W, H, src, cut, clip, p, item, bg) {
     ctx.fillStyle = bg || '#000';
     ctx.fillRect(item.offsetX * W, 0, W, H);
   }
+  // 全体を表示のときの余白を、ぼかした同じ映像で埋める
+  if (clip.fit === 'contain' && clip.fill === 'blur' && !cut) {
+    const cs = Math.max(W / sw, H / sh) * 1.1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(item.offsetX * W, 0, W, H);
+    ctx.clip();
+    blurDraw(ctx, src, W / 2 + item.offsetX * W - (sw * cs) / 2, H / 2 - (sh * cs) / 2, sw * cs, sh * cs, Math.min(W, H) * 0.045);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(item.offsetX * W, 0, W, H);
+    ctx.restore();
+  }
   const f = clip.filter || {};
   const b = f.brightness ?? 1, c = f.contrast ?? 1, sat = f.saturation ?? 1;
-  const needFilter = b !== 1 || c !== 1 || sat !== 1;
+  const needFilter = !gpuColor && (b !== 1 || c !== 1 || sat !== 1);
   // 切り抜きの背景：ぼかした元の映像
   if (cut && clip.cutout.bg === 'blur') blurDraw(ctx, src, cx - dw / 2, cy - dh / 2, dw, dh, Math.min(W, H) * 0.035);
   if (needFilter && supportsFilter(ctx)) ctx.filter = `brightness(${b}) contrast(${c}) saturate(${sat})`;
@@ -189,7 +219,8 @@ export function overlayBox(W, H, ov0, t, srcW, srcH) {
   const base = Math.min(W, H) * (ov.scale ?? 1);
   const dw = Math.max(2, ov.w * base);
   const aspect = srcW && srcH ? srcH / srcW : 9 / 16;
-  const dh = ov.mask === 'circle' ? dw : dw * aspect;
+  // h があれば枠の高さを決める（画面分割のマスなど。映像は枠いっぱいに切り取る）
+  const dh = ov.h > 0 ? Math.max(2, ov.h * base) : ov.mask === 'circle' ? dw : dw * aspect;
   const cx = ov.x * W, cy = ov.y * H;
   return { ov, cx, cy, dw, dh, box: { x: cx - dw / 2, y: cy - dh / 2, w: dw, h: dh } };
 }
@@ -231,11 +262,13 @@ function drawOverlay(ctx, W, H, ov0, t, getSource, opts) {
   // 画像は枠いっぱいに（はみ出しは切る）
   const s = Math.max(dw / src.width, dh / src.height);
   const iw = src.width * s, ih = src.height * s;
-  if (cut || ov.mask === 'none') {
+  // 枠からはみ出す分のうち、どこを見せるか（panX / panY：-0.5〜0.5）
+  const ix = -iw / 2 - (iw - dw) * (ov.panX || 0), iy = -ih / 2 - (ih - dh) * (ov.panY || 0);
+  if (cut || (ov.mask === 'none' && !(ov.h > 0))) {
     // 切り抜き：形の影ではなく、人物の輪郭に影を付ける
     shadow();
     if (!cut && ov.mask === 'none') { target.beginPath(); target.rect(-dw / 2, -dh / 2, dw, dh); }
-    target.drawImage(src.image, -iw / 2, -ih / 2, iw, ih);
+    target.drawImage(src.image, ix, iy, iw, ih);
     target.shadowColor = 'transparent';
   } else {
     maskPath(target, ov, dw, dh);
@@ -245,7 +278,7 @@ function drawOverlay(ctx, W, H, ov0, t, getSource, opts) {
     target.shadowColor = 'transparent';
     target.save();
     target.clip();
-    target.drawImage(src.image, -iw / 2, -ih / 2, iw, ih);
+    target.drawImage(src.image, ix, iy, iw, ih);
     target.restore();
   }
   if (!cut && ov.border > 0) {

@@ -171,6 +171,17 @@ export class Player {
     if (this.overlay) { this.ctx.save(); this.overlay(this.ctx, this.scale); this.ctx.restore(); }
   }
 
+  /** 今のコマを、書き出しと同じ描き方で width × height に描く（静止画の保存用） */
+  renderStill(width, height) {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const t = Math.min(this.t, Math.max(0, this.duration - 1e-3));
+    this.#assignSlots(t);
+    drawFrame(c.getContext('2d'), { ...this.project, width, height }, this.layout, t, (L, mt) => this.#source(L, mt), { audio: this.features });
+    return c;
+  }
+
   seek(t) {
     this.t = Math.max(0, Math.min(this.duration, t));
     if (this.playing) this.#restartAudio();

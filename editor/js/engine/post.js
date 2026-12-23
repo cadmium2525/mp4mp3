@@ -45,7 +45,17 @@ export const GRADES = {
   dream: { label: 'ドリーミー', contrast: 0.95, sat: 1.1, temp: 0.03, shadows: [0.05, 0.02, 0.08], highlights: [0.06, 0.02, 0.04], gamma: 1.05, lift: 0.03 },
   cyber: { label: 'サイバー', contrast: 1.18, sat: 1.2, temp: -0.05, shadows: [0.06, 0, 0.12], highlights: [-0.04, 0.06, 0.08], gamma: 0.96 },
   sepia: { label: 'セピア', contrast: 1.05, sat: 0.25, temp: 0.2, shadows: [0.05, 0.03, 0], highlights: [0.08, 0.05, 0], gamma: 1 },
+  film: { label: 'フィルム', contrast: 1.06, sat: 0.9, temp: 0.05, shadows: [0.02, 0.05, 0.06], highlights: [0.07, 0.04, -0.01], gamma: 1, lift: 0.035 },
+  pastel: { label: 'パステル', contrast: 0.86, sat: 0.82, temp: 0.02, shadows: [0.07, 0.04, 0.09], highlights: [0.04, 0.02, 0.05], gamma: 1.07, lift: 0.09 },
+  retro: { label: 'レトロ', contrast: 1.04, sat: 0.68, temp: 0.11, shadows: [0.07, 0.05, 0], highlights: [0.07, 0.03, -0.05], gamma: 1, lift: 0.06 },
+  night: { label: '夜景', contrast: 1.14, sat: 1.18, temp: -0.09, shadows: [0, 0.02, 0.09], highlights: [0.06, 0.02, 0.07], gamma: 0.95 },
+  food: { label: 'おいしそう', contrast: 1.08, sat: 1.28, temp: 0.09, shadows: [0.02, 0, 0], highlights: [0.05, 0.03, 0], gamma: 0.97 },
+  skin: { label: '美肌', contrast: 0.93, sat: 1.03, temp: 0.05, shadows: [0.05, 0.035, 0.035], highlights: [0.04, 0.02, 0.01], gamma: 1.05, lift: 0.03 },
+  mono: { label: 'モノクロ（やわらか）', contrast: 1, sat: 0, temp: 0, shadows: [0, 0, 0], highlights: [0, 0, 0], gamma: 1.02, lift: 0.04 },
 };
+
+/** クリップに付けるルック（GRADES の一部を、よく使う順に） */
+export const LOOKS = ['vivid', 'cinematic', 'film', 'warm', 'cool', 'pastel', 'skin', 'food', 'retro', 'dream', 'night', 'cyber', 'fade', 'sepia', 'mono', 'noir'];
 
 const HEAD = `in vec2 uv; out vec4 o; uniform sampler2D src; uniform vec2 res; uniform float k; uniform float time;`;
 
@@ -76,6 +86,23 @@ void main(){ vec4 c0 = texture(src, uv); vec3 c = c0.rgb;
   c = pow(max(c, 0.0), vec3(gamma));
   c = c * (1.0 - lift) + lift;
   o = vec4(mix(c0.rgb, clamp(c, 0.0, 1.0), k), c0.a); }`,
+  look: `${HEAD} uniform float bri; uniform float con; uniform float satA; uniform float tempA;
+uniform float contrast; uniform float sat; uniform float temp; uniform float gamma; uniform float lift; uniform vec3 sh; uniform vec3 hi;
+const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+void main(){ vec4 c0 = texture(src, uv); if (c0.a < 0.002) { o = c0; return; }
+  vec3 c = c0.rgb / c0.a;
+  // 手動の調整（明るさ・コントラスト・彩度・色温度。CSS の filter と同じ式）
+  c *= bri; c = (c - 0.5) * con + 0.5; c = mix(vec3(dot(c, LW)), c, satA);
+  c.r *= 1.0 + tempA; c.b *= 1.0 - tempA;
+  c = clamp(c, 0.0, 1.0);
+  // ルック（カラーグレーディングと同じ式）を強さ k で混ぜる
+  vec3 g = c; g.r *= 1.0 + temp; g.b *= 1.0 - temp;
+  g = mix(vec3(dot(g, LW)), g, sat); g = (g - 0.5) * contrast + 0.5;
+  float l = clamp(dot(g, LW), 0.0, 1.0);
+  g += sh * (1.0 - l) * (1.0 - l) + hi * l * l;
+  g = pow(max(g, 0.0), vec3(gamma)); g = g * (1.0 - lift) + lift;
+  c = mix(c, clamp(g, 0.0, 1.0), k);
+  o = vec4(c * c0.a, c0.a); }`,
   chroma: `${HEAD}
 void main(){ vec2 d = uv - 0.5; float r2 = dot(d, d); vec2 off = d * r2 * k * 0.25;
   o = vec4(texture(src, uv + off).r, texture(src, uv).g, texture(src, uv - off).b, 1.0); }`,
@@ -234,6 +261,28 @@ function run(e, k, t, W, H, inT, outT) {
     }
     default:
       pass(program('p:' + e.type, FS[e.type]), u, outT);
+  }
+}
+
+/** クリップの色（ルック・明るさなど）を GPU でかける。source と同じ大きさ（W × H）の GL のキャンバスを返す。使えなければ null */
+export function applyLook(source, clip, W, H) {
+  const S = GL();
+  if (!S) return null;
+  try {
+    const f = clip.filter || {};
+    const g = (clip.look && GRADES[clip.look]) || null;
+    const tex = texture('look:src', source);
+    bind(null, W, H);
+    pass(program('p:look', FS.look), {
+      src: { tex }, res: [W, H], time: 0,
+      k: g ? Math.max(0, Math.min(1, clip.lookAmount ?? 1)) : 0,
+      bri: f.brightness ?? 1, con: f.contrast ?? 1, satA: f.saturation ?? 1, tempA: (f.temp ?? 0) * 0.25,
+      contrast: g?.contrast ?? 1, sat: g?.sat ?? 1, temp: g?.temp ?? 0, gamma: g?.gamma ?? 1, lift: g?.lift ?? 0, sh: g?.shadows || [0, 0, 0], hi: g?.highlights || [0, 0, 0],
+    });
+    return S.canvas;
+  } catch (err) {
+    if (!applyLook.failed) { applyLook.failed = true; console.error('クリップの色でエラー:', err); }
+    return null;
   }
 }
 

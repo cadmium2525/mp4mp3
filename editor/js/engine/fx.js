@@ -302,6 +302,7 @@ export const EFFECTS = {
   vignette: { label: '周辺減光', icon: '◉', layer: 'video' },
   grain: { label: 'フィルム粒子', icon: '░', layer: 'video' },
   letterbox: { label: 'シネマ帯', icon: '▭', layer: 'video' },
+  speedlines: { label: '集中線', icon: '✺', layer: 'over', params: [['cx', '中心 X', 0, 1, 0.01, 0.5], ['cy', '中心 Y', 0, 1, 0.01, 0.5], ['hole', '真ん中の空き', 0.1, 0.8, 0.01, 0.38], ['count', '線の数', 30, 240, 5, 120]], colors: true },
   flash: { label: 'フラッシュ', icon: '✦', layer: 'top' },
   confetti: { label: '紙吹雪', icon: '🎉', layer: 'top' },
   snow: { label: '雪', icon: '❄', layer: 'top' },
@@ -432,6 +433,29 @@ const EFFECT_FN = {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, bar);
     ctx.fillRect(0, H - bar, W, bar);
+  },
+  // 漫画の集中線：画面の外から中心へ向かう細いくさび。1 秒に 12 回描き直して、ちらつかせる
+  speedlines(ctx, W, H, k, t, e) {
+    const P = (key, d) => e.params?.[key] ?? d;
+    const cx = P('cx', 0.5) * W, cy = P('cy', 0.5) * H;
+    const R = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) * 1.05;
+    const hole = P('hole', 0.38) * Math.min(W, H) * (1.12 - 0.3 * k);
+    const n = Math.round(P('count', 120));
+    const f = Math.floor(t * 12);
+    ctx.fillStyle = P('color', '#000000');
+    ctx.globalAlpha = Math.min(1, 0.4 + k * 0.7);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = ((i + rnd(f, i * 3) * 0.9) / n) * Math.PI * 2;
+      // 外側の太さ（角度）。細い線を多めに、ときどき太い線
+      const w = (0.0012 + rnd(f, i * 3 + 1) ** 2 * 0.0075) * (0.7 + k * 0.6);
+      const r0 = hole * (1 + rnd(f, i * 3 + 2) ** 2 * 0.9);
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a - w) * R, cy + Math.sin(a - w) * R);
+      ctx.lineTo(cx + Math.cos(a + w) * R, cy + Math.sin(a + w) * R);
+      ctx.closePath();
+    }
+    ctx.fill();
   },
   flash(ctx, W, H, k, t, e) {
     const ph = beatPhase(e, t);
