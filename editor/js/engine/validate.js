@@ -18,15 +18,15 @@ const MOTION_MAX = 120; // Motion Prompt の要素数（取り込み時点）
 
 const KEYS = {
   top: ['version', 'id', 'name', 'width', 'height', 'fps', 'background', 'fadeOut', 'media', 'clips', 'texts', 'audios', 'overlays', 'motions', 'shapes', 'gens', 'effects', 'motionBlur', 'updatedAt'],
-  motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
+  motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
   media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'beats', 'gen'],
   clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'fit', 'fill', 'zoom', 'x', 'y', 'kenburns', 'filter', 'look', 'lookAmount', 'transition', 'cutout'],
-  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap'],
-  shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease'],
-  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout'],
-  gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease'],
-  effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation'],
-  audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'auto'],
+  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap', 'group', 'anchor'],
+  shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'group'],
+  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout', 'group'],
+  gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
+  effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation', 'group'],
+  audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'auto', 'group'],
 };
 
 export function validateProject(p) {
@@ -123,6 +123,7 @@ export function validateProject(p) {
     enumOf(t.anim, ANIM_TEXT, `${path}.anim`);
     enumOf(t.exit, Object.keys(TEXT_EXITS), `${path}.exit`);
     enumOf(t.loop, Object.keys(TEXT_LOOPS), `${path}.loop`);
+    enumOf(t.anchor, ['left', 'center', 'right'], `${path}.anchor`);
     enumOf(t.charOrder, Object.keys(CHAR_ORDERS), `${path}.charOrder`);
     num(t.charDelay, `${path}.charDelay`, { min: 0, max: 2 });
     num(t.charDur, `${path}.charDur`, { min: 0.05, max: 3 });

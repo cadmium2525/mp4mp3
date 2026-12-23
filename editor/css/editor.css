@@ -294,6 +294,12 @@ button { font: inherit; color: inherit; }
 }
 .style-chip.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .style-chip canvas { width: 100%; height: 100%; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.tpl-grid.narrow { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.tpl-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; background: none; border: 0; color: var(--text); font-size: 12px; cursor: pointer; }
+.tpl-card canvas { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #333; }
+.tpl-stage { display: flex; justify-content: center; margin-bottom: 6px; }
+.tpl-live { width: min(100%, 320px); max-height: 38vh; height: auto; object-fit: contain; border-radius: 10px; background: #000; }
 .look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
 .look-chip { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 11px; cursor: pointer; }
 .look-chip canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; border: 2px solid transparent; background: #333; }

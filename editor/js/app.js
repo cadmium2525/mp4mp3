@@ -18,6 +18,7 @@ import { installExtras } from './extras.js';
 import { installTalk } from './talk.js';
 import { installMusic } from './music.js';
 import { installVisual } from './visual.js';
+import { installTemplates } from './templates.js';
 import { beatTimeline } from './engine/beats.js';
 import { GENS } from './engine/gens/index.js';
 import { expandGenerated, synthFile } from './engine/synth.js';
@@ -73,6 +74,9 @@ const ICONS = {
   sticker: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
   splitscr: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h9"/>',
   still: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  tpl: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/><path d="M15.5 15.5l1.5 1.5 3-3"/>',
+  ungroup: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M15 5h4v4M5 15v4h4" stroke-dasharray="2 2"/>',
+  delall: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
   cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.2a2.5 2.5 0 100 3.6M17 10.2a2.5 2.5 0 100 3.6"/>',
   silence: '<path d="M3 12h2M7 8v8M10 10v4M14 12h3M20 9v6"/><path d="M12.5 5v14" stroke-dasharray="2 2"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>',
@@ -492,6 +496,7 @@ class App {
     const item = this.findItem(sel.type, sel.id);
     const copy = JSON.parse(JSON.stringify(item));
     copy.id = uid(sel.type[0]);
+    delete copy.group;
     this.change(() => {
       if (sel.type === 'clip') p.clips.splice(p.clips.indexOf(item) + 1, 0, copy);
       if (['text', 'shape', 'effect', 'motion', 'gen'].includes(sel.type)) {
@@ -519,6 +524,52 @@ class App {
   }
 
   /** タイムライン上のドラッグ（つまみ・移動）を反映 */
+  /* ---- グループ（テンプレートなどでまとめて入れた要素） ---- */
+
+  groupMembers(group) {
+    const p = this.project;
+    const out = [];
+    const lists = { text: p.texts, shape: p.shapes, effect: p.effects, gen: p.gens || [], motion: p.motions || [], overlay: p.overlays || [], audio: p.audios };
+    for (const [type, list] of Object.entries(lists)) for (const item of list) if (item.group === group) out.push({ type, item, list });
+    return out;
+  }
+
+  deleteGroup(group) {
+    const n = this.groupMembers(group).length;
+    this.change(() => { for (const { item, list } of this.groupMembers(group)) list.splice(list.indexOf(item), 1); });
+    this.select(null);
+    toast(`${n} 個をまとめて削除しました`);
+  }
+
+  ungroup(group) {
+    this.change(() => { for (const { item } of this.groupMembers(group)) delete item.group; });
+    this.renderToolbar();
+    toast('グループを解除しました。ひとつずつ動かせます');
+  }
+
+  /** 動かした要素と同じグループの要素も、同じだけずらす */
+  #moveGroup(item, orig) {
+    if (!item.group) return;
+    if (this.groupDrag?.orig !== orig) {
+      const starts = new Map();
+      for (const { item: x } of this.groupMembers(item.group)) if (x !== item) starts.set(x, { start: x.start, end: x.end });
+      this.groupDrag = { orig, starts };
+    }
+    let delta = item.start - orig.start;
+    // どれかが 0 秒より前に出ないように
+    let minStart = orig.start;
+    for (const o of this.groupDrag.starts.values()) minStart = Math.min(minStart, o.start);
+    if (delta < -minStart) {
+      delta = -minStart;
+      item.start = orig.start + delta;
+      if (orig.end != null) item.end = item.start + (orig.end - orig.start);
+    }
+    for (const [x, o] of this.groupDrag.starts) {
+      x.start = o.start + delta;
+      if (o.end != null) x.end = x.start + (o.end - o.start);
+    }
+  }
+
   /** ドラッグ中の時刻を、近く（10px 以内）の再生ヘッドやビートの印に吸い付ける */
   snapTime(v) {
     const tol = 10 / this.timeline.pps;
@@ -587,6 +638,7 @@ class App {
       if (mode === 'right') item.out = Math.max(item.in + 0.2, Math.min(media.duration, orig.out + dt));
       if (mode === 'move') item.start = Math.max(0, item.sfx || media?.gen?.sfx ? this.snapTime(orig.start + dt) : orig.start + dt);
     }
+    if (mode === 'move' && type !== 'clip') this.#moveGroup(item, orig);
     this.live();
   }
 
@@ -605,6 +657,7 @@ class App {
     };
     if (!sel) {
       tool('media', '素材を追加', () => this.addMediaDialog());
+      tool('tpl', 'テンプレート', () => this.templateDialog());
       tool('text', 'テキスト', () => this.addText());
       tool('sticker', 'スタンプ', () => this.stickerDialog());
       tool('cc', '字幕', () => this.captionDialog());
@@ -620,6 +673,12 @@ class App {
       return;
     }
     tool('close', '', () => this.select(null), 'close');
+    const selItem = this.findItem(sel.type, sel.id);
+    const groupTools = () => {
+      if (!selItem?.group || this.groupMembers(selItem.group).length < 2) return;
+      tool('delall', 'まとめて削除', () => this.deleteGroup(selItem.group), 'danger');
+      tool('ungroup', 'グループ解除', () => this.ungroup(selItem.group));
+    };
     if (sel.type === 'clip') {
       const c = this.findItem('clip', sel.id);
       const isImg = this.project.media[c?.media]?.kind === 'image';
@@ -642,6 +701,7 @@ class App {
       tool('anim', '動き', () => this.openInspector('motion'));
       tool('split', '分割', () => this.splitAtPlayhead());
       tool('dup', '複製', () => this.duplicateSelected());
+      groupTools();
       tool('del', '削除', () => this.deleteSelected(), 'danger');
     } else if (sel.type === 'overlay') {
       tool('edit', '編集', () => this.openInspector());
@@ -661,6 +721,7 @@ class App {
       tool('split', '分割', () => this.splitAtPlayhead());
       tool('dup', '複製', () => this.duplicateSelected());
       if (sel.type === 'shape') tool('front', '最前面へ', () => this.bringToFront());
+      groupTools();
       tool('del', '削除', () => this.deleteSelected(), 'danger');
     } else if (sel.type === 'audio') {
       const a = this.findItem('audio', sel.id);
@@ -668,6 +729,7 @@ class App {
       if (a && !a.sfx && (a.loop || a.out - a.in >= 6)) tool('beat', 'ビート', () => this.beatDialog(sel.id));
       tool('split', '分割', () => this.splitAtPlayhead());
       tool('dup', '複製', () => this.duplicateSelected());
+      groupTools();
       tool('del', '削除', () => this.deleteSelected(), 'danger');
     }
   }
@@ -2105,6 +2167,7 @@ installExtras(App, { h, toast });
 installTalk(App, { h, toast });
 installMusic(App, { h, toast });
 installVisual(App, { h, toast, downloadBlob });
+installTemplates(App, { h, toast });
 window.app = new App();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

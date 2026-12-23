@@ -156,7 +156,8 @@ export function textLayout(ctx, W, H, tx) {
   const bh = lh * lines.length;
   const maxStroke = strokeList(tx)[0]?.width || 0;
   const pad = tx.bg ? px * 0.35 : maxStroke * px;
-  const cx = tx.x * W, cy = tx.y * H;
+  // anchor：x が文字のかたまりの左端（left）・右端（right）・真ん中（既定）
+  const cx = tx.x * W + (tx.anchor === 'left' ? bw / 2 : tx.anchor === 'right' ? -bw / 2 : 0), cy = tx.y * H;
   return { px, lh, sp, lines, widths, bw, cx, cy, box: { x: cx - bw / 2 - pad, y: cy - bh / 2 - pad, w: bw + pad * 2, h: bh + pad * 2 } };
 }
 
