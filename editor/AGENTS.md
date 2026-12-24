@@ -148,6 +148,24 @@ node editor/tools/look.mjs game.mp4 look.png --from 60 --to 90   # 気になる�
 - 見どころ（音が大きい所・場面の切り替わり）の少し後に、リアクションのセリフを置く
 - 他人が作ったゲームの映像を使うときは、そのゲームの配信・動画のガイドラインを確かめる
 
+**C. ゲームの紹介動画（PV）：映像を枠に入れて、上に見出しの帯**
+
+場面ごとに録画を切り替えるなら、`clips` は空にして録画を `overlays` に並べる（`start` / `end` はセリフの参照、`in` は録画の中の時刻、`"anim": "none"` でカット）。1920×1080 で見やすかった割り付け：
+
+```jsonc
+"background": "#1c130b",
+"shapes":   [ { "kind": "rect", "start": 0, "end": "@end", "x": 0.5, "y": 0.047, "w": 1.78, "h": 0.094, "fill": "#0c0805", "anim": "none" } ],   // 上の帯
+"overlays": [ { "media": "play1", "start": 0, "end": "@hook.end+0.3", "in": 0, "x": 0.5, "y": 0.446, "w": 1.244,       // 1344×756 の枠
+                "radius": 0.012, "border": 0.004, "borderColor": "#ffd23f", "anim": "none", "duck": 0.4 } ],
+"texts":    [ { "text": "見どころの見出し", "start": "@rule", "end": "@zone", "style": "label", "x": 0.5, "y": 0.047, "size": 0.04 } ],
+"dialogue": { "subtitles": { "y": 0.905, "maxWidth": 0.56, "size": 0.046 }, ... },
+"portraits":[ { "speaker": "a", "psd": "zunda", "crop": "bust", "x": 0.085, "h": 0.48 }, { "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.915, "h": 0.48 } ]
+```
+
+- 図形（shapes）は重ねた映像（overlays）より **手前** に描かれる。全画面の図形を背景にすると映像も立ち絵も隠れる → 背景は `background` の色か、gens の `"z": "back"`
+- 場面ごとに BGM を替えるなら、`audios` を場面の数だけ並べて `start` / `end` を映像と同じ参照にし、`fadeIn` 0.25・`fadeOut` 0.4 くらいでつなぐ
+- 最後は遊べる場所（URL）を大きく出す。映像の上に出すなら、後ろに半透明の帯（rect）を敷くと読みやすい
+
 ## 2. 確かめる
 
 ```sh
