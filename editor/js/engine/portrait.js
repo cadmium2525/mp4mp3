@@ -3,8 +3,12 @@
  *  - 口の形はその話者（speaker）の音声の lips（VOICEVOX のモーラの時刻、なければ音量）から決める
  *  - まばたき・話し始めの弾み・呼吸のゆれ・ほかの人が話しているときに暗くする
  *  - 画像がなくても、組み込みキャラ（builtin）をコードで描ける（オリジナルの絵柄）
+ *  - PSD の立ち絵（psd）：口・目・表情のレイヤーを選んで合成する（js/engine/psd.js）
+ *  - cues：[{ at, face, action }] で表情を切り替え、リアクションの動き（jump / shake / nod / tremble / zoom / lean）
  */
 import { mouthAt, turnAt } from './lips.js';
+import { composePsd, cropBox } from './psd.js';
+import { rigFor, mouthSel, faceSel, faceKeepsEyes, FACE_FALLBACK } from './psdrig.js';
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const easeOut = (p) => 1 - (1 - p) ** 3;
@@ -23,6 +27,7 @@ const rnd = (seed, n) => {
 
 export const PORTRAIT_ANIMS = ['slide', 'fade', 'pop', 'none'];
 export const BUILTIN_ACCESSORIES = ['leaf', 'ears', 'ribbon', 'antenna', 'none'];
+export const PORTRAIT_ACTIONS = { jump: 0.6, shake: 0.5, nod: 0.5, tremble: 1.0, zoom: 0.4, lean: 0.9 };
 
 /** 立ち絵の既定値 */
 export function newPortrait(o = {}) {
@@ -30,7 +35,7 @@ export function newPortrait(o = {}) {
     id: o.id || `p${Math.random().toString(36).slice(2, 8)}`,
     speaker: null, start: 0, end: 1e9,
     x: 0.82, y: 1, h: 0.5,
-    image: null, mouth: null, blink: null, layered: false, builtin: null,
+    image: null, psd: null, mouth: null, blink: null, layered: false, builtin: null, face: null, pose: null, crop: null, cues: null,
     flip: false, anim: 'slide', talk: 'bounce', idle: true, dim: 0.35, opacity: 1,
     ...o,
   };
@@ -48,6 +53,91 @@ function blinking(p, t) {
     if (rnd(seed, k + 999) < 0.25 && t >= tb + 0.3 && t < tb + 0.43) return true;
   }
   return false;
+}
+
+const cueCache = new WeakMap();
+function sortedCues(p) {
+  if (!p.cues?.length) return null;
+  let c = cueCache.get(p.cues);
+  if (!c) { c = [...p.cues].filter((x) => typeof x.at === 'number').sort((a, b) => a.at - b.at); cueCache.set(p.cues, c); }
+  return c;
+}
+
+/** 時刻 t の表情（cues の最後の face。null なら立ち絵の face） */
+export function faceAt(p, t) {
+  let f;
+  for (const c of sortedCues(p) || []) {
+    if (c.at > t) break;
+    if ('face' in c) f = c.face;
+  }
+  return f ?? p.face ?? 'normal';
+}
+
+/** 時刻 t のポーズ（cues の最後の pose。null なら立ち絵の pose） */
+export function poseAt(p, t) {
+  let f;
+  for (const c of sortedCues(p) || []) {
+    if (c.at > t) break;
+    if ('pose' in c) f = c.pose;
+  }
+  return f ?? p.pose ?? null;
+}
+
+/** 時刻 t のリアクションの動き → { dx, dy, rot, s }（hPx に対する割合） */
+function actionAt(p, t) {
+  let cur = null;
+  for (const c of sortedCues(p) || []) {
+    if (c.at > t) break;
+    if (c.action && PORTRAIT_ACTIONS[c.action] && t - c.at < PORTRAIT_ACTIONS[c.action]) cur = c;
+  }
+  const o = { dx: 0, dy: 0, rot: 0, s: 1 };
+  if (!cur) return o;
+  const u = (t - cur.at) / PORTRAIT_ACTIONS[cur.action];
+  const side = (p.x ?? 0.82) > 0.5 ? -1 : 1;
+  switch (cur.action) {
+    case 'jump': o.dy = -Math.abs(Math.sin(u * Math.PI * 2)) * 0.07 * (1 - u * 0.4); break;
+    case 'shake': o.dx = Math.sin(u * Math.PI * 12) * 0.03 * (1 - u); break;
+    case 'nod': o.dy = Math.max(0, Math.sin(u * Math.PI * 4)) * 0.022; break;
+    case 'tremble': o.dx = (rnd(hashStr(String(p.id)), Math.floor(t * 40)) - 0.5) * 0.016; break;
+    case 'zoom': o.s = 1 + 0.1 * Math.sin(u * Math.PI); break;
+    case 'lean': o.rot = Math.sin(u * Math.PI) * 0.08 * side; o.dx = Math.sin(u * Math.PI) * 0.03 * side; break;
+  }
+  return o;
+}
+
+const rigCache = new WeakMap();
+function psdRig(doc, p) {
+  let byP = rigCache.get(doc);
+  if (!byP) { byP = new WeakMap(); rigCache.set(doc, byP); }
+  let r = byP.get(p);
+  if (!r) { r = rigFor(doc, p); byP.set(p, r); }
+  return r;
+}
+
+/** PSD の立ち絵の、時刻 t の絵（ポーズ・表情・口・まばたきを合成） */
+function psdImage(doc, p, m, blink, face, pose, hPx) {
+  const rig = psdRig(doc, p);
+  const fs = faceSel(rig, face);
+  const ps = pose && pose !== 'normal' ? rig.poses?.[pose] || null : null;
+  // 目が特別な形の表情（〇〇・><・にっこりなど）ではまばたきしない
+  const doBlink = blink && rig.blink && !faceKeepsEyes(rig, fs);
+  const sels = [rig.parts, ps, fs, m.speaking || m.v !== 'N' ? mouthSel(rig, m.v) : null, doBlink ? rig.blink : null];
+  const box = p.crop ? cropOf(doc, p, rig) : null;
+  if (!box) return composePsd(doc, sels, { height: hPx * 1.5, flip: !!p.flip, trim: p.trim !== false });
+  // 切り抜いたときは下を少し余分に描く（ジャンプなどで持ち上がっても切れ目が見えないように）
+  const bottom = Math.min(doc.bbox.y + doc.bbox.h, box.y + box.h * 1.2);
+  const ext = { ...box, h: bottom - box.y };
+  const below = ext.h / box.h - 1;
+  const img = composePsd(doc, sels, { height: hPx * 1.5 * (1 + below), flip: !!p.flip, box: ext });
+  return { ...img, below };
+}
+const cropCache = new WeakMap();
+function cropOf(doc, p, rig) {
+  let byP = cropCache.get(doc);
+  if (!byP) { byP = new Map(); cropCache.set(doc, byP); }
+  const key = JSON.stringify(p.crop);
+  if (!byP.has(key)) byP.set(key, cropBox(doc, p.crop, rig.faceFolders));
+  return byP.get(key);
 }
 
 /** 口の画像を選ぶ（母音の画像 → 開/半開 → なし） */
@@ -90,13 +180,16 @@ function drawOne(ctx, W, H, p, t, m, dim, imageOf) {
   let hop = 0;
   if ((p.talk ?? 'bounce') === 'bounce' && m.speaking && m.since >= 0 && m.since < 0.3) hop = Math.sin((m.since / 0.3) * Math.PI) * 0.028 * hPx;
   const breath = p.idle === false ? 1 : 1 + 0.007 * Math.sin((t * 2 * Math.PI) / 3.4 + (hashStr(String(p.id)) % 100));
-  const cx = (p.x ?? 0.82) * W + dx, bottom = (p.y ?? 1) * H;
+  const act = actionAt(p, t);
+  const face = faceAt(p, t);
+  const cx = (p.x ?? 0.82) * W + dx + act.dx * hPx, bottom = (p.y ?? 1) * H + act.dy * hPx;
   const blink = blinking(p, t);
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(cx, bottom - hop);
-  ctx.scale(scale * (p.flip ? -1 : 1), scale * breath);
+  if (act.rot) ctx.rotate(act.rot);
+  ctx.scale(scale * act.s * (p.flip ? -1 : 1), scale * act.s * breath);
   if (p.builtin) {
     const cfg = typeof p.builtin === 'object' ? p.builtin : {};
     if (dim > 0) {
@@ -106,46 +199,55 @@ function drawOne(ctx, W, H, p, t, m, dim, imageOf) {
       s.ctx.setTransform(1, 0, 0, 1, 0, 0);
       s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
       s.ctx.translate(bw / 2, hPx * 1.18);
-      drawBuiltin(s.ctx, hPx, cfg, m.v, blink, m.speaking, t);
+      drawBuiltin(s.ctx, hPx, cfg, m.v, blink, m.speaking, t, face);
       s.ctx.setTransform(1, 0, 0, 1, 0, 0);
       s.ctx.globalCompositeOperation = 'source-atop';
       s.ctx.fillStyle = `rgba(0,0,0,${dim})`;
       s.ctx.fillRect(0, 0, bw, bh);
       s.ctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(s.canvas, 0, 0, bw, bh, -bw / 2, -hPx * 1.18, bw, bh);
-    } else drawBuiltin(ctx, hPx, cfg, m.v, blink, m.speaking, t);
+    } else drawBuiltin(ctx, hPx, cfg, m.v, blink, m.speaking, t, face);
     ctx.restore();
     return;
   }
-  const base = p.image ? imageOf?.(p.image) : null;
+  // PSD の立ち絵：表情・口・目を選んで合成した 1 枚を描く
+  const psdDoc = p.psd ? imageOf?.(p.psd)?.psd : null;
+  const psdImg = psdDoc ? psdImage(psdDoc, p, m, blink, face, poseAt(p, t), hPx) : null;
+  const base = psdImg || (p.image ? imageOf?.(p.image) : null);
   if (!base) { ctx.restore(); return; }
-  const wPx = (hPx * base.width) / base.height;
-  const mouth = mouthImage(p.mouth, m.v);
+  // below：絵の下にはみ出して描く分（切り抜いた PSD の立ち絵。画面の下で隠れる）
+  const hImg = hPx * (1 + (base.below || 0));
+  const wPx = (hImg * base.width) / base.height;
+  const mouth = psdImg ? null : mouthImage(p.mouth, m.v);
   const layers = [];
-  if (p.layered) {
+  if (psdImg) {
+    layers.push(psdImg);
+  } else if (p.layered) {
     layers.push(p.image);
     const mo = mouth || p.mouth?.closed;
     if (mo) layers.push(mo);
     if (blink && p.blink) layers.push(p.blink);
   } else {
-    layers.push(mouth || (blink && p.blink) || p.image);
+    // 画像の立ち絵の表情：faces に { "smile": 素材ID } があれば、口を閉じているときにその絵を使う
+    const faceImg = face !== 'normal' && p.faces?.[face] && typeof p.faces[face] === 'string' ? p.faces[face] : null;
+    layers.push(mouth || (blink && p.blink) || faceImg || p.image);
   }
   // 暗くするときは、いったん別の canvas に描いてから黒を重ねる（立ち絵の形だけ暗くなる）
-  const target = dim > 0 ? scratch(Math.ceil(wPx), Math.ceil(hPx)) : null;
+  const target = dim > 0 ? scratch(Math.ceil(wPx), Math.ceil(hImg)) : null;
   const g = target ? target.ctx : ctx;
   if (target) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, target.canvas.width, target.canvas.height); }
   for (const id of layers) {
-    const src = id === p.image ? base : imageOf?.(id) || null;
+    const src = typeof id === 'object' ? id : id === p.image ? base : imageOf?.(id) || null;
     if (!src) continue;
-    if (target) g.drawImage(src.image, 0, 0, wPx, hPx);
-    else g.drawImage(src.image, -wPx / 2, -hPx, wPx, hPx);
+    if (target) g.drawImage(src.image, 0, 0, wPx, hImg);
+    else g.drawImage(src.image, -wPx / 2, -hPx, wPx, hImg);
   }
   if (target) {
     g.globalCompositeOperation = 'source-atop';
     g.fillStyle = `rgba(0,0,0,${dim})`;
-    g.fillRect(0, 0, wPx, hPx);
+    g.fillRect(0, 0, wPx, hImg);
     g.globalCompositeOperation = 'source-over';
-    ctx.drawImage(target.canvas, 0, 0, wPx, hPx, -wPx / 2, -hPx, wPx, hPx);
+    ctx.drawImage(target.canvas, 0, 0, wPx, hImg, -wPx / 2, -hPx, wPx, hImg);
   }
   ctx.restore();
 }
@@ -176,7 +278,9 @@ function mix(hex, to, k) {
  * 原点が足元の真ん中。h：高さ（px）。cfg：{ color, accessory, eyes, cheeks, accent }
  * v：口の形、blink：目を閉じる、talking：話している（腕をゆらす）
  */
-export function drawBuiltin(ctx, h, cfg, v, blink, talking, t) {
+const BUILTIN_FACES = ['normal', 'smile', 'happy', 'surprise', 'angry', 'sad', 'troubled', 'smug', 'shy'];
+export function drawBuiltin(ctx, h, cfg, v, blink, talking, t, face = 'normal') {
+  if (!BUILTIN_FACES.includes(face)) face = BUILTIN_FACES.includes(FACE_FALLBACK[face]) ? FACE_FALLBACK[face] : face === 'panic' || face === 'cry' ? 'troubled' : 'normal';
   const color = /^#[0-9a-f]{3,8}$/i.test(cfg.color || '') ? cfg.color : '#7cc96b';
   const line = mix(color, '#000000', 0.45);
   const lw = h * 0.016;
@@ -227,30 +331,71 @@ export function drawBuiltin(ctx, h, cfg, v, blink, talking, t) {
   ctx.ellipse(0, -h * 0.2, w * 0.27, h * 0.15, 0, 0, Math.PI * 2);
   ctx.fillStyle = cfg.accent || mix(color, '#ffffff', 0.62); ctx.fill();
 
-  // 目
+  // 目（表情で形が変わる）
   const ey = top + h * 0.36, ex = w * 0.17;
   const eyeColor = cfg.eyes || '#2a2633';
+  const happyEyes = face === 'smile' || face === 'happy' || face === 'shy';
   for (const s of [-1, 1]) {
-    if (blink) {
+    ctx.lineWidth = lw * 1.1; ctx.strokeStyle = eyeColor;
+    if (blink || happyEyes) {
+      // 閉じた目（にっこりは上向きの弧）
       ctx.beginPath();
-      ctx.arc(s * ex, ey - h * 0.01, h * 0.04, Math.PI * 0.15, Math.PI * 0.85);
-      ctx.lineWidth = lw * 1.1; ctx.strokeStyle = eyeColor; ctx.stroke();
+      if (happyEyes && !blink) ctx.arc(s * ex, ey + h * 0.02, h * 0.04, Math.PI * 1.15, Math.PI * 1.85);
+      else ctx.arc(s * ex, ey - h * 0.01, h * 0.04, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    } else if (face === 'surprise') {
+      ctx.beginPath(); ctx.ellipse(s * ex, ey, h * 0.05, h * 0.066, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s * ex, ey, h * 0.018, 0, Math.PI * 2); ctx.fillStyle = eyeColor; ctx.fill();
+    } else if (face === 'smug' || face === 'angry') {
+      // 半目（上を平らに）
+      ctx.save();
+      ctx.beginPath(); ctx.rect(s * ex - h * 0.06, ey - h * (face === 'smug' ? 0.005 : 0.025), h * 0.12, h * 0.1); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(s * ex, ey, h * 0.042, h * 0.06, 0, 0, Math.PI * 2); ctx.fillStyle = eyeColor; ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(s * ex - h * 0.05, ey - h * (face === 'smug' ? 0.005 : 0.025)); ctx.lineTo(s * ex + h * 0.05, ey - h * (face === 'smug' ? 0.005 : 0.025)); ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.ellipse(s * ex, ey, h * 0.042, h * 0.06, 0, 0, Math.PI * 2);
+      ctx.ellipse(s * ex, ey + (face === 'sad' ? h * 0.01 : 0), h * 0.042, h * 0.06, 0, 0, Math.PI * 2);
       ctx.fillStyle = eyeColor; ctx.fill();
       ctx.beginPath();
       ctx.arc(s * ex - h * 0.012, ey - h * 0.022, h * 0.016, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff'; ctx.fill();
     }
   }
+  // 眉（表情があるときだけ）
+  const brow = { angry: [0.3, 0.1], sad: [-0.3, 0.1], troubled: [-0.32, 0.1], surprise: [0, 0.135] }[face];
+  if (brow) {
+    ctx.lineWidth = lw * 1.2; ctx.strokeStyle = mix(color, '#000000', 0.6);
+    for (const s of [-1, 1]) {
+      const by = ey - h * brow[1];
+      ctx.beginPath();
+      ctx.moveTo(s * (ex - h * 0.05), by + s * 0 + h * 0.05 * brow[0] * 0.5);
+      ctx.lineTo(s * (ex + h * 0.05), by - h * 0.05 * brow[0] * 0.5);
+      ctx.stroke();
+    }
+  }
   // ほっぺ
   if (cfg.cheeks !== false) {
     for (const s of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(s * w * 0.29, ey + h * 0.085, h * 0.045, h * 0.026, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,110,140,0.5)'; ctx.fill();
+      ctx.ellipse(s * w * 0.29, ey + h * 0.085, h * 0.045 * (face === 'shy' ? 1.3 : 1), h * 0.026 * (face === 'shy' ? 1.3 : 1), 0, 0, Math.PI * 2);
+      ctx.fillStyle = face === 'shy' ? 'rgba(255,80,120,0.7)' : 'rgba(255,110,140,0.5)'; ctx.fill();
     }
+  }
+  // 汗・涙
+  if (face === 'troubled' || face === 'sad') {
+    const sx = face === 'sad' ? -ex : w * 0.36, sy = face === 'sad' ? ey + h * 0.07 : top + h * 0.24;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - h * 0.035);
+    ctx.quadraticCurveTo(sx + h * 0.025, sy + h * 0.005, sx, sy + h * 0.02);
+    ctx.quadraticCurveTo(sx - h * 0.025, sy + h * 0.005, sx, sy - h * 0.035);
+    ctx.fillStyle = 'rgba(120,200,255,0.9)'; ctx.fill();
+  }
+  // 話していないときの口の形も表情で変える
+  if (v === 'N' || !v) {
+    if (face === 'surprise') v = 'o';
+    else if (face === 'happy') v = 'a';
   }
   // 口
   const my = ey + h * 0.13;
@@ -278,7 +423,8 @@ export function drawBuiltin(ctx, h, cfg, v, blink, talking, t) {
     ctx.fillStyle = inside; ctx.fill(); ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.arc(0, my - h * 0.03, h * 0.04, Math.PI * 0.2, Math.PI * 0.8);
+    if (face === 'angry' || face === 'sad' || face === 'troubled') ctx.arc(0, my + h * 0.03, h * 0.035, Math.PI * 1.2, Math.PI * 1.8);
+    else ctx.arc(0, my - h * 0.03, h * 0.04, Math.PI * 0.2, Math.PI * 0.8);
     ctx.stroke();
   }
 

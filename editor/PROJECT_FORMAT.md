@@ -64,6 +64,7 @@ BGM の素材には **`beats`**（`{ "bpm": 120, "times": [拍の時刻（素材
 | `speed` | 1 | 再生速度（0.25〜4）。タイムライン上の長さは `(out - in) / speed` |
 | `volume` | 1 | このクリップの音量（0 でミュート、2 で 200%） |
 | `voice` | false | true で声を聞きやすく（低いノイズを切る・こもりを減らす・声の輪郭を出す・大きさを一定に・話していない所の雑音を下げる）。ワイプ（overlays）にも使える |
+| `duck` | なし | 0〜1。セリフ（dialogue）や声の間だけ、このクリップの音をこの倍率に下げる（ゲーム実況のゲーム音など。0.3 くらい）。ワイプ（overlays）にも使える |
 | `fit` | `"cover"` | `cover` 画面いっぱい（はみ出しは切る）／ `contain` 全体を表示 |
 | `fill` | なし | `contain` のときの余白：`"blur"` で同じ映像をぼかして埋める（横長の動画を縦長の画面に入れるときなど）。省略すると背景色 |
 | `zoom` | 1 | 追加の拡大率 |
@@ -148,6 +149,7 @@ BGM の素材には **`beats`**（`{ "bpm": 120, "times": [拍の時刻（素材
 | `start` | 0 | 表示し始める時刻（動画全体の中での秒） |
 | `in` / `out` | 0 / 素材の長さ | 使う範囲（写真は `out - in` が表示秒数）。表示の終わり = `start + (out - in) / speed` |
 | `speed` / `volume` | 1 / 1 | 再生速度・音量（動画の音も鳴る） |
+| `duck` | なし | 0〜1。セリフの間だけ音をこの倍率に下げる（Clip と同じ） |
 | `x` / `y` | 0.72 / 0.28 | 中心の位置 |
 | `w` | 0.42 | 幅（画面の短い辺に対する割合）。高さは素材の縦横比から決まる |
 | `h` | なし | 枠の高さ（短い辺に対する割合）。指定すると枠の形が決まり、素材は枠いっぱいに切り取られる（画面分割のマスなど） |
@@ -371,6 +373,7 @@ Chromium が H.264 に対応していない環境では VP9/Opus で書き出さ
 | | `pianoroll` | song（かなでるの曲 JSON）または media（生成した曲の ID）window playhead offset |
 | 背景 | `aurora` `stars` `plexus` `grid` | soft dark / count warp / count reach / speed sun |
 | アルゴリズム | `sort` `life` `maze` `mandelbrot` `pendulum` `epicycles` `boids` `raytrace` `voronoi` `flow` `tree` `hilbert` | speed ほか |
+| 実況用ゲーム | `race`（ビー玉レース） | n（玉の数 2〜8）names colors sections（区間の数）hold（スタートまでの秒）title panel labels align。結果は `seed` で決まる。出来事は `node editor/tools/race.mjs` |
 | | `panels`（並べて同時に動かす） | items（種類の一覧。`{ "type": ..., "params": ..., "label": ... }` も可）cols gap labels stagger |
 | グラフ | `chart` | kind（bar/line/area/pie/hbar）data labels title unit highlight growDur stagger showValues max |
 
@@ -519,6 +522,11 @@ VOICEVOX アプリ（または互換の ENGINE）が `http://127.0.0.1:50021` �
 | `wait` / `gap` | この行の前に足す間 / この行のあとの間（既定 dialogue.gap） |
 | `subtitle` | `false` で字幕なし、文字列なら字幕だけ差し替え |
 | `subtitleStyle` | この行の字幕の Text の項目を上書き |
+| `face` | 話している人の表情（下の「表情」）。次にその人が話すまで続く。書かない行ではふつうの顔に戻る |
+| `pose` | 話している人のポーズ（下の「ポーズ」）。続き方は face と同じ |
+| `action` | 話し始めの動き：`jump`（跳ねる）/ `shake`（左右に揺れる）/ `nod`（うなずく）/ `tremble`（震える）/ `zoom`（ぐっと大きく）/ `lean`（身を乗り出す） |
+| `react` | ほかの人の反応：`{ "話者ID": "surprise" }` か `{ "話者ID": { "face": "shock", "pose": "mouth", "action": "jump", "delay": 0.3 } }` |
+| `overlap` | true なら、`at` が前のセリフの途中でも重ねて話す（割り込み）。既定では前のセリフが終わるまで待つ（ずらしたときは △ で知らせる） |
 
 ### 時刻の参照（"@…"）
 
@@ -545,6 +553,11 @@ VOICEVOX アプリ（または互換の ENGINE）が `http://127.0.0.1:50021` �
 | `mouth` | なし | 口の画像：`{ "open": 開いた口, "half": 半開き, "a" "i" "u" "e" "o": 母音ごと（あれば）, "closed": 閉じた口（layered のとき） }` |
 | `blink` | なし | 目を閉じた画像（4 秒に 1 回くらい、まばたき） |
 | `layered` | false | false：`mouth` / `blink` は全身の差し替え画像。true：体の画像の上に重ねるパーツ画像（同じ大きさの透過 PNG） |
+| `psd` | なし | PSD の立ち絵の素材 ID（下の「PSD の立ち絵」）。`image` の代わりに使う |
+| `crop` | なし | PSD の一部だけ出す：`"bust"`（胸から上。実況向き）/ `"face"`（顔）/ `[x0, y0, x1, y1]`（絵のある範囲に対する割合） |
+| `face` | `"normal"` | ふだんの表情（下の「表情」） |
+| `pose` | なし | ふだんのポーズ（下の「ポーズ」） |
+| `cues` | なし | 時刻ごとの表情・ポーズ・動き：`[{ "at": 12.5, "face": "surprise", "pose": "point", "action": "jump" }]`（`at` は参照も可）。セリフの face / pose / action / react からも自動で作られる |
 | `x` / `y` / `h` | 0.82 / 1 / 0.5 | 立ち絵の真ん中の横位置・足元の高さ・高さ（画面の高さに対する割合） |
 | `start` / `end` | 0 / 最後のセリフまで | 表示する時刻（参照も可） |
 | `flip` | false | 左右反転 |
@@ -558,3 +571,48 @@ VOICEVOX アプリ（または互換の ENGINE）が `http://127.0.0.1:50021` �
 自分で用意した音声（`audios` に `speaker` を付けたもの）は、音量から口の開き具合を決めます。
 
 ずんだもん等の立ち絵画像は、それぞれの作者の利用規約に従ってください（このリポジトリには含めません）。
+
+### 表情・ポーズ・動き
+
+| 種類 | 名前 |
+| --- | --- |
+| 表情 `face` | `normal` `smile`（にっこり）`happy`（大よろこび）`surprise`（おどろき）`shock`（がーん）`angry`（むっ）`sad`（しょんぼり）`cry`（泣き）`troubled`（困り・汗）`panic`（あわあわ）`smug`（どや・にやり）`shy`（照れ）`doubt`（じとっ） |
+| ポーズ `pose` | `normal` `point`（指さし）`point_up` `raise`（手を挙げる）`banzai` `think`（考える）`mouth`（口元に手）`fold`（腕組み）`hips`（腰に手）`mic` `hush`（ひそひそ）`chop` `palm`（手をかざす）`hold` |
+| 動き `action` | `jump` `shake` `nod` `tremble` `zoom` `lean` |
+
+立ち絵にない表情・ポーズは、近いもので代わりに表示するか、ふつうのままになります（組み込みキャラは表情だけ対応）。
+
+### PSD の立ち絵
+
+PSDTool 形式（フォルダ名の `*` は「どれか 1 つ」、`!` は「いつも表示」）の PSD をそのまま使えます。
+口パク・まばたき・表情・ポーズは、レイヤー名から自動で割り当てます。
+坂本アヒルさんの「ずんだもん立ち絵素材 V3.2」「四国めたん立ち絵素材 2.1」は、手で合わせた割り当て（プリセット）が入っています。
+
+```sh
+node editor/tools/tachie.mjs --accept-terms                       # ずんだもん・四国めたんの PSD を入手（~/.cache/tsunagu/tachie、セッションごとに 1 回）
+node editor/tools/psd.mjs list zundamon.psd                       # レイヤーの木
+node editor/tools/psd.mjs auto zundamon.psd                       # 自動の割り当て（口・まばたき・表情・ポーズ）
+node editor/tools/psd.mjs sheet zundamon.psd 見本.png --zoom face  # 表情・口・ポーズ・各選択肢を並べた見本画像
+```
+
+```jsonc
+"media": { "zunda": { "name": "zundamon.psd" }, "metan": { "name": "metan.psd" } },   // 素材フォルダになければ入手済みのものを使う
+"portraits": [
+  { "speaker": "a", "psd": "zunda", "crop": "bust", "x": 0.15, "h": 0.6 },
+  { "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.86, "h": 0.6 }
+]
+```
+
+自動の割り当てが合わないときは、立ち絵に書いて上書きします（値は `"フォルダ/選択肢"` か `{ "フォルダ": "選択肢" }`。フォルダ名は後ろの部分だけでよい）：
+
+| キー | 説明 |
+| --- | --- |
+| `parts` | いつもの見た目：`{ "眉": "基本眉", "右腕": "腰" }`。表示/非表示のレイヤーは `{ "記号など/汗": true }` |
+| `mouth` | 口パク：`{ "closed": "口/むふ", "a": "口/ほあー", "i": …, "u": …, "e": …, "o": …, "half": …, "open": … }` |
+| `blink` | まばたき：`"目/閉じ目"`（`false` でまばたきしない） |
+| `faces` | 表情：`{ "smile": { "目": "にっこり", "口": "ほほえみ" }, "myface": { … } }`（自分の名前の表情も作れる） |
+| `poses` | ポーズ：`{ "point": { "右腕": "指差し横" } }` |
+| `rig` | `false` で自動の割り当てを使わない |
+| `trim` | `false` で PSD の余白を切らない |
+
+見つからないレイヤー名は、書き出しのときに △ で知らせます。

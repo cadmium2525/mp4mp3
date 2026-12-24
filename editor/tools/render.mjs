@@ -69,6 +69,20 @@ if (check.errors.length && !force) {
 if (!existsSync(mediaDir)) mkdirSync(mediaDir, { recursive: true });
 const files = readdirSync(mediaDir).filter((f) => !f.startsWith('.')).map((f) => join(mediaDir, f)).filter((f) => statSync(f).isFile());
 
+// 素材フォルダにない立ち絵 PSD（zundamon.psd・metan.psd など）は、tachie.mjs で入手したものを使う
+{
+  const { tachiePath, TACHIE } = await import('./tachie.mjs');
+  for (const m of Object.values(project.media || {})) {
+    if (!m?.name || m.gen || files.some((f) => basename(f) === m.name)) continue;
+    const p = tachiePath(m.name);
+    if (p) files.push(p);
+    else if (TACHIE.some((t) => t.file === m.name)) {
+      console.error(`✗ 立ち絵「${m.name}」がありません。先に node editor/tools/tachie.mjs --accept-terms で入手してください`);
+      process.exit(1);
+    }
+  }
+}
+
 // セリフを音声にして展開する（なければそのまま）
 const { prepareVoices, linesTable, bake } = await import('./voice.mjs');
 let prep;

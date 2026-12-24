@@ -11,6 +11,7 @@
 
 ```sh
 bash editor/tools/voicevox/setup.sh --accept-terms                    # セリフ（VOICEVOX）を使うなら、セッションごとに最初に 1 回
+node editor/tools/tachie.mjs --accept-terms                           # ずんだもん・四国めたんの立ち絵 PSD を使うなら、セッションごとに最初に 1 回
 node editor/tools/validate.mjs talk.json
 node editor/tools/render.mjs talk.json 素材フォルダ sheet.png --sheet 12   # 見た目の確認（画像を読んで確かめる）
 node editor/tools/render.mjs talk.json 素材フォルダ out.mp4

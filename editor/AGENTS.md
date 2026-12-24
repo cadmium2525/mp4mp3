@@ -29,6 +29,16 @@ node editor/tools/voice.mjs --list                     # 使える声（キャ�
 - VOICEVOX アプリが `http://127.0.0.1:50021` で動いていれば、そちらが優先して使われる（`--voicevox URL` で場所を指定）
 - 合成した音声は `~/.cache/tsunagu/voice` にキャッシュされる。同じセリフ・同じ声なら再合成しないので、何度書き出し直しても速い
 
+ずんだもん・四国めたんの立ち絵（PSD）を使うときだけ：
+
+```sh
+node editor/tools/tachie.mjs --accept-terms     # 坂本アヒルさんの無料の立ち絵 PSD を ~/.cache/tsunagu/tachie に入れる（約 10MB）
+```
+
+- 配布元は [TACHIE](https://tachie.net/)（ログイン不要・無料）。ネットワークに制限があるなら `tachie.net` と `dl.tachie.net` を許可する
+- `--accept-terms` は作品の利用規約への同意。要点：**良識の範囲で自由に利用可・公式ガイドライン（https://zunko.jp/guideline.html）に準じて商用利用や改変も可・クレジット表記は任意**。PSD を再配布しない（リポジトリにも入れない）
+- 入手したあとは JSON に `"media": { "zunda": { "name": "zundamon.psd" } }` と書くだけで使える（素材フォルダになければ自動でそこを探す）
+
 ## 1. JSON を書く
 
 素材なしで作れるもの：セリフの声（VOICEVOX）、組み込みキャラの立ち絵、字幕・テロップ、図形、背景やグラフ（gens）、エフェクト、BGM（`compose` で自動作曲）、効果音（`sfx`）。
@@ -88,6 +98,53 @@ node editor/tools/voice.mjs --list                     # 使える声（キャ�
 母音ごとの口（`a` `i` `u` `e` `o`）があれば自動で使い分けます。
 ずんだもんなどの立ち絵画像には作者ごとの利用規約があります。規約を確かめてから使い、**リポジトリにはコミットしない** でください。
 
+### ずんだもん・四国めたんの PSD 立ち絵
+
+```jsonc
+"media": { "zunda": { "name": "zundamon.psd" }, "metan": { "name": "metan.psd" } },
+"portraits": [
+  { "speaker": "a", "psd": "zunda", "crop": "bust", "x": 0.15, "h": 0.6 },   // crop "bust" で胸から上（実況向き）。全身なら crop を書かない
+  { "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.86, "h": 0.6 }
+]
+```
+
+- 口パク・まばたきは自動。**表情・ポーズ・動きはセリフに書く**：
+  `{ "speaker": "a", "text": "抜き返したのだ！", "face": "happy", "pose": "banzai", "action": "jump", "react": { "b": "troubled" } }`
+- 表情 `face`：normal smile happy surprise shock angry sad cry troubled panic smug shy doubt
+- ポーズ `pose`：normal point point_up raise banzai think mouth fold hips mic hush chop palm hold（ずんだもんは mic hush hold なし、めたんは banzai fold hips chop なし → ふつうの腕になる）
+- 動き `action`：jump shake nod tremble zoom lean。`react` は聞いている人の反応（表情・ポーズ・動き）
+- face・pose は、その人が次に話すまで続く。セリフに書かなければふつうに戻る
+- どんな顔になるかは見本で確かめられる：`node editor/tools/psd.mjs sheet zundamon.psd 見本.png --zoom face`
+- ほかの PSD（PSDTool 形式）も使える。`psd.mjs auto` で自動の割り当てを見て、合わないところだけ立ち絵の `mouth` `blink` `faces` `poses` `parts` に書く（PROJECT_FORMAT.md の「PSD の立ち絵」）
+
+### 実況動画（2 人の掛け合い）
+
+作例：[examples/jikkyou_race.json](examples/jikkyou_race.json)（素材なし・ビー玉レース）、[examples/jikkyou_game.json](examples/jikkyou_game.json)（ゲームの録画を使う）。
+
+**A. ゲームの録画がないとき：ビー玉レース（gens の `race`）**。結果はシードで決まり、毎回同じになる。
+
+```sh
+node editor/tools/race.mjs --n 2 --seeds 1-80 --names ずんだもん,めたん --max 40   # 盛り上がるシードを探す（先頭交代が多く、着差が小さいもの）
+node editor/tools/race.mjs jikkyou.json                                          # JSON の中のレースの出来事を、動画の時刻で表示
+```
+
+1. `gens` に `{ "type": "race", "seed": 10, "start": 0, "end": "@end", "params": { "n": 2, "hold": 17.5, "names": [...], "colors": [...] } }`
+2. `hold` は前置きのトークの長さ ＋ 2 秒くらい（その間はスタート前の画面で待ち、最後の 2 秒に「よーい…」が出る）
+3. `race.mjs jikkyou.json` で出来事（先頭交代・区間・ゴール）の時刻を見て、セリフに `"at": 秒` を付ける。前のセリフが長くて間に合わないと △ が出て後ろにずれるので、セリフを短くするか `at` を早める
+4. スタートの合図に `{ "sfx": { "preset": "kaan" }, "start": hold }`、ゴールに `tettere` などを足すと締まる
+
+**B. ゲームの録画を使うとき**
+
+```sh
+node editor/tools/look.mjs game.mp4 look.png --n 24          # 時刻つきのコマ一覧＋音が大きくなった所・場面が切り替わった所の時刻
+node editor/tools/look.mjs game.mp4 look.png --from 60 --to 90   # 気になる所を細かく
+```
+
+- 録画は `clips` に `{ "media": "game", "fit": "contain", "duck": 0.3 }`。`duck` でセリフの間だけゲーム音が下がる
+- 立ち絵は左右の下（`crop: "bust"`、h 0.45 くらい）、字幕は真ん中の下（`"subtitles": { "y": 0.92, "maxWidth": 0.56 }`）
+- 見どころ（音が大きい所・場面の切り替わり）の少し後に、リアクションのセリフを置く
+- 他人が作ったゲームの映像を使うときは、そのゲームの配信・動画のガイドラインを確かめる
+
 ## 2. 確かめる
 
 ```sh
@@ -130,10 +187,18 @@ node editor/tools/render.mjs talk.json 素材フォルダ out.mp4 --short 720   
 | 読み方がおかしい | `read` にひらがな・カタカナで書く |
 | 口が動かない | 立ち絵の `speaker` と、セリフの `speaker` が同じ ID か確認 |
 | 書き出しが遅い | `--short 720` で確認してから本番を書き出す。`motionBlur` や重い gens を減らす |
+| `立ち絵「zundamon.psd」がありません` | `node editor/tools/tachie.mjs --accept-terms` を実行（新しいセッションでは毎回必要） |
+| `PSD に「…」がありません` | `node editor/tools/psd.mjs list 立ち絵.psd` で名前を確認して、`mouth` `faces` などを直す |
+| `△ セリフ「x」は at … ずらしました` | 前のセリフが長い。セリフを短くするか `at` を早める（重ねて話すなら `"overlap": true`） |
+| 表情が思った顔と違う | `psd.mjs sheet … --zoom face` で見本を見て、別の表情を選ぶか `faces` で作る |
 
 ## ほかに使える道具
 
 ```sh
+node editor/tools/psd.mjs list|auto|sheet 立ち絵.psd         # PSD の立ち絵のレイヤー・自動の割り当て・見本画像
+node editor/tools/race.mjs jikkyou.json                      # ビー玉レースの出来事（実況のセリフの時刻合わせ）
+node editor/tools/look.mjs game.mp4 look.png                 # 動画のコマ一覧と、盛り上がり・場面の切り替わりの時刻
+node editor/tools/tachie.mjs --list                          # 入手できる立ち絵 PSD と、入手済みか
 node editor/tools/motion-catalog.mjs search 文字 登場       # Motion Prompt の動き（#001〜）を探す
 node editor/tools/autosfx.mjs project.json out.json         # 文字や図形の出現に合わせて効果音を自動で付ける
 node daw/tools/compose.mjs --style corporate --seconds 45 out.json   # BGM の曲 JSON を作る（かなでる）

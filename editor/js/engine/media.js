@@ -9,8 +9,10 @@ import { uid } from './project.js';
 const VIDEO_EXT = /\.(mov|mp4|m4v|webm|mkv|3gp|avi)$/i;
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|aiff?|caf|ogg|opus|flac)$/i;
 const IMAGE_EXT = /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i;
+const PSD_EXT = /\.psd$/i;
 
 export function guessKind(file) {
+  if (PSD_EXT.test(file.name) || file.type === 'image/vnd.adobe.photoshop') return 'image';
   if (file.type.startsWith('image/') || IMAGE_EXT.test(file.name)) return 'image';
   if (file.type.startsWith('audio/') || AUDIO_EXT.test(file.name)) return 'audio';
   if (file.type.startsWith('video/') || VIDEO_EXT.test(file.name)) return 'video';
@@ -91,6 +93,18 @@ export class MediaLibrary {
 
   async #probe(e) {
     const m = e.meta;
+    if (m.kind === 'image' && PSD_EXT.test(m.name || e.blob.name || '')) {
+      // PSD の立ち絵：レイヤーを読み込む（ふつうの画像としても使えるよう、既定の表示で合成した絵も作る）
+      const { loadPsd, composePsd } = await import('./psd.js');
+      e.psd = loadPsd(await e.blob.arrayBuffer());
+      const img = composePsd(e.psd, [], { height: Math.min(2048, e.psd.bbox.h) });
+      e.bitmap = img.image;
+      m.width = img.width;
+      m.height = img.height;
+      m.psd = true;
+      m.duration = 0;
+      return;
+    }
     if (m.kind === 'image') {
       e.bitmap = await loadImage(e.blob);
       m.width = e.bitmap.width;
@@ -320,7 +334,7 @@ export class MediaLibrary {
   /** 画像の素材を描ける形で返す（立ち絵用）。画像でなければ null */
   imageOf(id) {
     const e = this.get(id);
-    return e?.bitmap ? { image: e.bitmap, width: e.bitmap.width, height: e.bitmap.height } : null;
+    return e?.bitmap ? { image: e.bitmap, width: e.bitmap.width, height: e.bitmap.height, psd: e.psd || null } : null;
   }
 
   /** 書き出し用のフレーム取得器（クリップごとに作る） */

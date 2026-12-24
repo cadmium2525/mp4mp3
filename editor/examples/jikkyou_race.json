@@ -1,0 +1,66 @@
+{
+  "name": "ずんだもんと四国めたんのビー玉レース実況",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "background": "#0d1020",
+  "media": {
+    "zunda": { "name": "zundamon.psd" },
+    "metan": { "name": "metan.psd" }
+  },
+  "speakers": {
+    "a": { "voicevox": { "character": "ずんだもん", "style": "ノーマル" }, "color": "#3a9d2f" },
+    "b": { "voicevox": { "character": "四国めたん", "style": "ノーマル" }, "color": "#d63384" }
+  },
+  "dialogue": {
+    "start": 0.4,
+    "subtitles": { "y": 0.9, "maxWidth": 0.4, "size": 0.05 },
+    "creditStyle": { "x": 0.02, "y": 0.2, "anchor": "left", "align": "left", "size": 0.022 },
+    "lines": [
+      { "id": "hi1", "speaker": "a", "text": "ずんだもんと、", "face": "happy", "pose": "raise" },
+      { "id": "hi2", "speaker": "b", "text": "四国めたんの、", "face": "smile", "pose": "palm" },
+      { "id": "hi3", "speaker": "a", "text": "ビー玉レース実況なのだ！", "face": "happy", "pose": "banzai", "action": "jump" },
+      { "id": "rule", "speaker": "b", "text": "緑の玉がずんだもん、ピンクの玉がわたくしね。", "face": "smile", "pose": "point" },
+      { "id": "bet", "speaker": "a", "text": "負けたほうが、晩ごはんのおかずを一品ゆずるのだ。", "face": "smug", "pose": "hips" },
+      { "id": "ok", "speaker": "b", "text": "いいわよ。後悔しないでね？", "face": "smug", "react": { "a": { "face": "troubled" } } },
+
+      { "id": "go", "speaker": "a", "text": "いっけー！", "at": 17.6, "face": "happy", "pose": "raise", "action": "jump" },
+      { "id": "lead1", "speaker": "b", "text": "あら、わたくしが先頭ね。", "at": 20.0, "face": "smug", "react": { "a": { "face": "surprise", "action": "jump" } } },
+      { "id": "back", "speaker": "a", "text": "抜き返したのだ！", "at": 23.4, "face": "happy", "pose": "banzai", "action": "jump", "react": { "b": "troubled" } },
+      { "id": "bump", "speaker": "b", "text": "バンパーで跳ねてるわ！", "at": 25.7, "face": "surprise" },
+      { "id": "power", "speaker": "a", "text": "ずんだパワーで逃げ切るのだ！", "face": "smug", "pose": "hips" },
+      { "id": "pins", "speaker": "b", "text": "ピンの森は運しだいよ。", "at": 30.1, "face": "doubt", "pose": "think" },
+      { "id": "panic", "speaker": "a", "text": "ぶつからないで、なのだー！", "face": "panic", "action": "tremble" },
+      { "id": "take", "speaker": "b", "text": "はい、いただき！", "at": 38.0, "face": "happy", "pose": "point", "action": "jump", "react": { "a": { "face": "shock", "action": "shake" } } },
+      { "id": "again", "speaker": "a", "text": "まだまだなのだ！", "at": 41.3, "face": "angry", "pose": "chop", "action": "shake", "react": { "b": "surprise" } },
+      { "id": "funnel", "speaker": "b", "text": "最後はじょうごよ！", "at": 43.7, "face": "surprise", "action": "zoom" },
+      { "id": "which", "speaker": "a", "text": "ど、どっちなのだ！？", "at": 45.4, "face": "panic", "action": "tremble", "react": { "b": "panic" } },
+      { "id": "win", "speaker": "b", "text": "0.2秒差で、わたくしの勝ちね！", "read": "れいてんに秒差で、わたくしの勝ちね！", "face": "happy", "pose": "palm", "action": "jump", "react": { "a": { "face": "cry" } } },
+      { "id": "noo", "speaker": "a", "text": "そんなー！ボクのおかずがー！", "face": "cry", "action": "tremble" },
+      { "id": "thanks", "speaker": "b", "text": "ふふっ、ごちそうさま。", "face": "smile" },
+      { "id": "next", "speaker": "a", "text": "次は絶対に負けないのだ！", "face": "angry", "pose": "fold", "action": "nod" },
+      { "id": "bye", "speaker": "b", "text": "ご視聴ありがとうございました。", "face": "smile", "pose": "palm", "react": { "a": { "face": "happy", "pose": "raise" } } }
+    ]
+  },
+  "gens": [
+    {
+      "id": "race", "type": "race", "start": 0, "end": "@end", "seed": 10,
+      "x": 0.5, "y": 0.5, "w": 1, "h": 1,
+      "params": { "n": 2, "hold": 17.5, "names": ["ずんだもん", "めたん"], "colors": ["#7bd34f", "#e8559b"], "title": "ビー玉レース" }
+    }
+  ],
+  "portraits": [
+    { "id": "pa", "speaker": "a", "psd": "zunda", "crop": "bust", "x": 0.15, "h": 0.6 },
+    { "id": "pb", "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.86, "h": 0.6 }
+  ],
+  "texts": [
+    { "id": "title", "text": "ずんだもん vs 四国めたん\nビー玉レース実況", "start": 0, "end": "@end", "x": 0.02, "y": 0.09, "anchor": "left", "align": "left", "size": 0.04, "font": "rounded", "color": "#ffd23d", "stroke": "#1a1a1a", "strokeWidth": 0.16, "anim": "none", "exit": "none" },
+    { "id": "tachie_credit", "text": "立ち絵：坂本アヒル", "start": 0, "end": "@end", "x": 0.02, "y": 0.275, "anchor": "left", "align": "left", "size": 0.022, "font": "gothic", "color": "#ffffff", "stroke": "#000000", "strokeWidth": 0.14, "opacity": 0.85, "anim": "none", "exit": "none" }
+  ],
+  "audios": [
+    { "compose": { "style": "kawaii", "seconds": "@end", "seed": 3, "energy": 0.7 }, "start": 0, "volume": 0.22, "duck": 0.45 },
+    { "sfx": { "preset": "kaan" }, "start": 17.5, "volume": 0.6 },
+    { "sfx": { "preset": "tettere" }, "start": 45.9, "volume": 0.55 },
+    { "sfx": { "preset": "gaan" }, "start": "@noo", "volume": 0.5 }
+  ]
+}

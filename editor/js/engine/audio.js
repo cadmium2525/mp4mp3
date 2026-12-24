@@ -97,6 +97,11 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
     nodes.push(s);
   };
 
+  // 声に合わせて音を下げる（duck：声の間の音量の倍率）。BGM のほか、実況のゲーム音など映像の音にも使える
+  let voice = null;
+  const voiceNow = () => (voice ??= voiceTimeline(project, layout, getBuffer));
+  const ducked = (x) => x.duck > 0 && x.duck < 1;
+
   // メイントラックの動画の音
   layout.forEach((L, i) => {
     const c = L.clip;
@@ -120,6 +125,7 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
       const r = speechRanges(buf, { from: c.in, to: c.out, minSilence: 0.35, padBefore: 0.08, padAfter: 0.15 });
       if (r) points = mulPoints(points, gatePoints(r.map(([a, b]) => [L.start + (a - c.in) / sp, L.start + (b - c.in) / sp]), 0.32, L.start, end));
     }
+    if (ducked(c)) points = mulPoints(points, duckPoints(voiceNow(), c.duck));
     play(buf, {
       start: L.start,
       end,
@@ -142,13 +148,9 @@ export function scheduleAudio(ctx, project, layout, getBuffer, t0, ctxStart, des
       offset: o.in,
       rate: o.speed || 1,
       voice: !!o.voice,
-      points: withProjectFade(fadeEnv(o.start, end, 0.02, 0.02, o.volume), project, total),
+      points: withProjectFade(ducked(o) ? mulPoints(fadeEnv(o.start, end, 0.02, 0.02, o.volume), duckPoints(voiceNow(), o.duck)) : fadeEnv(o.start, end, 0.02, 0.02, o.volume), project, total),
     });
   }
-
-  // 声に合わせて BGM を下げる（duck：声の間の音量の倍率）
-  let voice = null;
-  const voiceNow = () => (voice ??= voiceTimeline(project, layout, getBuffer));
 
   // BGM・効果音
   for (const a of project.audios) {

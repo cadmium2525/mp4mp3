@@ -5,3 +5,4 @@ import './shaders.js';
 import './audio.js';
 import './backgrounds.js';
 import './algos.js';
+import './race.js';

@@ -1,0 +1,37 @@
+{
+  "name": "ゲーム実況のひな形（game.mp4 を素材フォルダに入れて使う）",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "background": "#000000",
+  "media": {
+    "game": { "name": "game.mp4" },
+    "zunda": { "name": "zundamon.psd" },
+    "metan": { "name": "metan.psd" }
+  },
+  "clips": [
+    { "media": "game", "fit": "contain", "volume": 0.9, "duck": 0.3 }
+  ],
+  "speakers": {
+    "a": { "voicevox": { "character": "ずんだもん", "style": "ノーマル" }, "color": "#3a9d2f" },
+    "b": { "voicevox": { "character": "四国めたん", "style": "ノーマル" }, "color": "#d63384" }
+  },
+  "dialogue": {
+    "start": 0.5,
+    "subtitles": { "y": 0.92, "maxWidth": 0.56, "size": 0.05 },
+    "lines": [
+      { "id": "hi", "speaker": "a", "text": "ずんだもんと、", "face": "happy", "pose": "raise" },
+      { "id": "hi2", "speaker": "b", "text": "四国めたんの実況よ。", "face": "smile" },
+      { "id": "big", "speaker": "a", "text": "光ったのだ！", "at": 4.0, "face": "surprise", "action": "jump", "react": { "b": "surprise" } },
+      { "id": "scene", "speaker": "b", "text": "場面が変わったわね。", "at": 6.2, "face": "doubt", "pose": "think" },
+      { "id": "wow", "speaker": "a", "text": "きれいなのだ……", "face": "smile" },
+      { "id": "boss", "speaker": "b", "text": "本番よ！", "at": 11.8, "face": "smug", "pose": "point", "react": { "a": { "face": "troubled", "action": "tremble" } } },
+      { "id": "boom", "speaker": "a", "text": "ひえっ！", "at": 13.0, "face": "panic", "action": "shake" },
+      { "id": "bye", "speaker": "b", "text": "今日はここまで。またね。", "at": "@boom.end+1.2", "face": "smile", "pose": "palm", "react": { "a": { "face": "happy", "pose": "raise" } } }
+    ]
+  },
+  "portraits": [
+    { "id": "pa", "speaker": "a", "psd": "zunda", "crop": "bust", "x": 0.1, "h": 0.46 },
+    { "id": "pb", "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.9, "h": 0.46 }
+  ]
+}

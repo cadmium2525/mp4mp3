@@ -8,7 +8,7 @@ import { GRADES } from './post.js'; // 仕上げエフェクトを EFFECTS に�
 import { GENS, PALETTES, BLENDS } from './gens/index.js';
 import { TEXT_ANIMS, TEXT_EXITS, TEXT_LOOPS, CHAR_ORDERS } from './text.js';
 import './gens/all.js';
-import { PORTRAIT_ANIMS, BUILTIN_ACCESSORIES } from './portrait.js';
+import { PORTRAIT_ANIMS, BUILTIN_ACCESSORIES, PORTRAIT_ACTIONS } from './portrait.js';
 
 const ANIM_TEXT = Object.keys(TEXT_ANIMS);
 const ANIM_SHAPE = ['none', 'fade', 'pop', 'slide', 'spin', 'wipe'];
@@ -21,18 +21,18 @@ const KEYS = {
   top: ['version', 'id', 'name', 'width', 'height', 'fps', 'background', 'fadeOut', 'media', 'clips', 'texts', 'audios', 'overlays', 'motions', 'shapes', 'gens', 'effects', 'motionBlur', 'updatedAt', 'speakers', 'dialogue', 'portraits'],
   motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
   media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'beats', 'gen', 'lips', 'voice'],
-  clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'fit', 'fill', 'zoom', 'x', 'y', 'kenburns', 'filter', 'look', 'lookAmount', 'transition', 'cutout'],
+  clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'duck', 'fit', 'fill', 'zoom', 'x', 'y', 'kenburns', 'filter', 'look', 'lookAmount', 'transition', 'cutout'],
   text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap', 'group', 'anchor', 'maxWidth', 'fit'],
   shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'group'],
-  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout', 'group', 'end'],
+  overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'duck', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout', 'group', 'end'],
   gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
   effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation', 'group'],
   audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'compose', 'auto', 'group', 'speaker', 'end'],
-  portrait: ['id', 'speaker', 'start', 'end', 'x', 'y', 'h', 'image', 'mouth', 'blink', 'layered', 'builtin', 'flip', 'anim', 'talk', 'idle', 'dim', 'opacity'],
+  portrait: ['id', 'speaker', 'start', 'end', 'x', 'y', 'h', 'image', 'psd', 'parts', 'mouth', 'blink', 'faces', 'face', 'poses', 'pose', 'crop', 'cues', 'rig', 'trim', 'layered', 'builtin', 'flip', 'anim', 'talk', 'idle', 'dim', 'opacity'],
   speaker: ['name', 'voicevox', 'color', 'volume', 'subtitle'],
   voicevox: ['character', 'style', 'id', 'speed', 'pitch', 'intonation', 'volume', 'pre', 'post', 'pause'],
   dialogue: ['lines', 'start', 'gap', 'sentenceGap', 'tail', 'split', 'subtitles', 'credit', 'creditStyle'],
-  line: ['id', 'speaker', 'text', 'read', 'style', 'styleId', 'at', 'wait', 'gap', 'split', 'subtitle', 'subtitleStyle', 'speed', 'pitch', 'intonation', 'volume', 'pre', 'post', 'pause'],
+  line: ['id', 'speaker', 'text', 'read', 'style', 'styleId', 'at', 'wait', 'gap', 'split', 'subtitle', 'subtitleStyle', 'speed', 'pitch', 'intonation', 'volume', 'pre', 'post', 'pause', 'face', 'pose', 'action', 'react', 'overlap'],
 };
 
 // 時刻の参照（"@セリフID" "@セリフID.end" "@end" "@last"、+0.5 のような足し引き）。tools/render.mjs が書き出し前に数字にする
@@ -68,6 +68,15 @@ function checkDialogue(p, err, warn, unknown) {
         if (ids.has(String(id)) && ln.id != null) err(`${path}.id`, `ID「${id}」が重複しています`);
         ids.add(String(id));
         if (ln.at != null && typeof ln.at !== 'number' && !REF_RE.test(String(ln.at))) err(`${path}.at`, '秒数か "@セリフID.end+0.5" のような参照で指定してください');
+        if (ln.face != null && typeof ln.face !== 'string') err(`${path}.face`, '表情の名前（"smile" "surprise" など）で指定してください');
+        if (ln.action != null && !(ln.action in PORTRAIT_ACTIONS)) err(`${path}.action`, `「${ln.action}」はありません（${Object.keys(PORTRAIT_ACTIONS).join(' / ')}）`);
+        if (ln.react != null) {
+          if (typeof ln.react !== 'object' || Array.isArray(ln.react)) err(`${path}.react`, '{ "話者ID": "表情" } か { "話者ID": { "face": "表情", "action": "jump" } } で指定してください');
+          else for (const [who, r] of Object.entries(ln.react)) {
+            if (!p.speakers?.[who]) err(`${path}.react.${who}`, `話者「${who}」が speakers にありません`);
+            if (r && typeof r === 'object' && r.action != null && !(r.action in PORTRAIT_ACTIONS)) err(`${path}.react.${who}.action`, `「${r.action}」はありません（${Object.keys(PORTRAIT_ACTIONS).join(' / ')}）`);
+          }
+        }
       });
     }
   }
@@ -86,6 +95,16 @@ function checkDialogue(p, err, warn, unknown) {
         if (!hasDlg) err(`${key}[${i}].${f}`, `時刻の参照「${v}」はセリフ（dialogue）があるときだけ使えます`);
         else if (!ids.has(m[1])) err(`${key}[${i}].${f}`, `セリフ「${m[1]}」がありません（${[...ids].join(' / ')}）`);
         c = { ...c, [f]: f === 'start' ? 0 : 100000 };
+      }
+      if (key === 'portraits' && Array.isArray(c.cues)) {
+        c = { ...c, cues: c.cues.map((cu, j) => {
+          if (typeof cu?.at !== 'string') return cu;
+          const m = cu.at.trim().match(REF_RE);
+          if (!m) return cu;
+          if (!hasDlg) err(`${key}[${i}].cues[${j}].at`, `時刻の参照「${cu.at}」はセリフ（dialogue）があるときだけ使えます`);
+          else if (!ids.has(m[1])) err(`${key}[${i}].cues[${j}].at`, `セリフ「${m[1]}」がありません`);
+          return { ...cu, at: 0 };
+        }) };
       }
       if (key === 'overlays' || key === 'audios') {
         if (typeof c.end === 'number') { if (typeof c.start === 'number' && c.end <= c.start) err(`${key}[${i}]`, 'end が start より前です'); c = { ...c }; delete c.end; }
@@ -163,10 +182,37 @@ export function validateProject(p) {
   (p.portraits || []).forEach((x, i) => {
     const path = `portraits[${i}]`;
     unknown(x, 'portrait', path);
-    if (!x.image && !x.builtin) err(path, 'image（立ち絵の画像の素材 ID）か builtin（組み込みキャラ）が必要です');
+    if (!x.image && !x.builtin && !x.psd) err(path, 'psd（PSD の立ち絵の素材 ID）・image（立ち絵の画像の素材 ID）・builtin（組み込みキャラ）のどれかが必要です');
     if (x.image) mediaRef(x.image, `${path}.image`);
-    if (x.blink) mediaRef(x.blink, `${path}.blink`);
-    if (x.mouth != null) {
+    if (x.psd) {
+      mediaRef(x.psd, `${path}.psd`);
+      const mm = media[x.psd];
+      if (mm?.name && !/\.psd$/i.test(mm.name)) err(`${path}.psd`, `「${mm.name}」は PSD ではありません（.psd のファイルを指定してください）`);
+      // PSD のとき mouth / blink / faces / parts はレイヤーの選び方（"フォルダ/選択肢" か { "フォルダ": "選択肢" }）
+      const selOk = (v) => v == null || v === false || typeof v === 'string' || (typeof v === 'object' && !Array.isArray(v));
+      for (const k of ['parts', 'blink']) if (!selOk(x[k])) err(`${path}.${k}`, '"フォルダ/選択肢" か { "フォルダ": "選択肢" } で指定してください');
+      for (const k of ['mouth', 'faces']) {
+        if (x[k] == null) continue;
+        if (typeof x[k] !== 'object') { err(`${path}.${k}`, '{ "名前": "フォルダ/選択肢" または { "フォルダ": "選択肢" } } の形で指定してください'); continue; }
+        for (const [kk, v] of Object.entries(x[k])) if (!selOk(v)) err(`${path}.${k}.${kk}`, '"フォルダ/選択肢" か { "フォルダ": "選択肢" } で指定してください');
+      }
+    } else if (x.blink) mediaRef(x.blink, `${path}.blink`);
+    if (x.face != null && typeof x.face !== 'string') err(`${path}.face`, '表情の名前（"smile" など）で指定してください');
+    if (x.pose != null && typeof x.pose !== 'string') err(`${path}.pose`, 'ポーズの名前（"point" など）で指定してください');
+    if (x.crop != null && !(x.crop === 'face' || x.crop === 'bust' || (Array.isArray(x.crop) && x.crop.length === 4 && x.crop.every((v) => typeof v === 'number')))) err(`${path}.crop`, '"bust"（胸から上）・"face"（顔）・[x0, y0, x1, y1]（0〜1 の割合）のどれかで指定してください');
+    if (x.crop != null && !x.psd) warn(`${path}.crop`, 'crop は PSD の立ち絵（psd）のときだけ使えます');
+    if (x.poses != null && (typeof x.poses !== 'object' || Array.isArray(x.poses))) err(`${path}.poses`, '{ "ポーズ名": { "フォルダ": "選択肢" } } の形で指定してください');
+    if (x.cues != null) {
+      if (!Array.isArray(x.cues)) err(`${path}.cues`, '[{ "at": 秒, "face": "smile", "action": "jump" }, ...] の形で指定してください');
+      else x.cues.forEach((c, j) => {
+        const cp = `${path}.cues[${j}]`;
+        if (typeof c?.at !== 'number' && !(typeof c?.at === 'string' && REF_RE.test(c.at))) err(`${cp}.at`, '秒数か "@セリフID" で指定してください');
+        if (c?.action != null) enumOf(c.action, Object.keys(PORTRAIT_ACTIONS), `${cp}.action`);
+        if (c?.face != null && typeof c.face !== 'string') err(`${cp}.face`, '表情の名前（"smile" など）で指定してください');
+        if (c?.pose != null && typeof c.pose !== 'string') err(`${cp}.pose`, 'ポーズの名前（"point" など）で指定してください');
+      });
+    }
+    if (x.mouth != null && !x.psd) {
       if (typeof x.mouth !== 'object') err(`${path}.mouth`, '{ "open": 素材ID, "half": 素材ID, "a": ..., "i": ... } の形で指定してください');
       else for (const [k, v] of Object.entries(x.mouth)) {
         if (!['open', 'half', 'closed', 'a', 'i', 'u', 'e', 'o'].includes(k)) warn(`${path}.mouth.${k}`, '口の形は open / half / closed / a / i / u / e / o です');
@@ -196,6 +242,7 @@ export function validateProject(p) {
     const d = media[c.media]?.duration;
     if (d && media[c.media]?.kind !== 'image' && isNum(c.out) && c.out > d + 0.05) warn(`${path}.out`, `素材の長さ（${d.toFixed(2)}秒）を超えています`);
     num(c.speed, `${path}.speed`, { min: 0.1, max: 8 });
+    num(c.duck, `${path}.duck`, { min: 0.01, max: 0.99 });
     enumOf(c.fit, ['cover', 'contain'], `${path}.fit`);
     enumOf(c.fill, ['color', 'blur'], `${path}.fill`);
     enumOf(c.look, Object.keys(GRADES), `${path}.look`);

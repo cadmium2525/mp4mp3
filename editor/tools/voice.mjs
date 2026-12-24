@@ -302,7 +302,15 @@ export async function prepareVoices(project0, opts = {}) {
       for (const job of jobs) {
         const { ln, i } = job;
         const id = ln.id ?? String(i + 1);
-        if (ln.at != null) t = resolveTime(ln.at, refs, endTime, `dialogue.lines[${i}].at`);
+        if (ln.at != null) {
+          const at = resolveTime(ln.at, refs, endTime, `dialogue.lines[${i}].at`);
+          // 前のセリフがまだ終わっていなければ、終わるのを待つ（overlap: true なら重ねる＝割り込み）
+          const prev = linesOut[linesOut.length - 1];
+          if (prev && at < prev.end && !ln.overlap) {
+            notes.add(`セリフ「${id}」は at ${at.toFixed(2)} 秒ですが、前のセリフ「${prev.id}」が ${prev.end.toFixed(2)} 秒まで続くので、そのあとにずらしました（重ねるなら "overlap": true）`);
+            t = prev.end + 0.1;
+          } else t = at;
+        }
         t += num(ln.wait, 0);
         const start = t;
         job.pieces.forEach((pc, k) => {
@@ -370,7 +378,26 @@ export async function prepareVoices(project0, opts = {}) {
     }
 
     // 5. 終わりを書いていない立ち絵は、セリフの最後（"@end"）まで出す
-    if (endTime != null) for (const p of project.portraits || []) if (p.end == null) p.end = endTime;
+    //    （メインの映像 clips があるときは、映像の最後まで出す＝ end を書かない）
+    if (endTime != null && !project.clips?.length) for (const p of project.portraits || []) if (p.end == null) p.end = endTime;
+    // 表情とリアクション：セリフの face / pose / action / react を、その話者の立ち絵の cues にする
+    // face・pose はその人が次に話し始めるまで続く（書いていない行では元に戻る）
+    if (dialogue?.lines?.length && project.portraits?.length) {
+      const cuesBy = new Map();
+      const add = (who, cue) => { if (!cuesBy.has(who)) cuesBy.set(who, []); cuesBy.get(who).push(cue); };
+      dialogue.lines.forEach((ln, i) => {
+        const at = linesOut[i].start;
+        add(ln.speaker, { at, face: ln.face ?? null, pose: ln.pose ?? null, ...(ln.action ? { action: ln.action } : {}) });
+        for (const [who, r] of Object.entries(ln.react || {})) {
+          const rr = typeof r === 'string' ? { face: r } : r || {};
+          add(who, { at: r3(at + num(rr.delay, 0)), ...('face' in rr ? { face: rr.face } : {}), ...('pose' in rr ? { pose: rr.pose } : {}), ...(rr.action ? { action: rr.action } : {}) });
+        }
+      });
+      for (const p of project.portraits) {
+        const extra = cuesBy.get(p.speaker);
+        if (extra) p.cues = [...(p.cues || []), ...extra];
+      }
+    }
     // 6. "@id" の時刻を数字にする
     resolveRefs(project, refs, endTime);
     expandCompose(project);
@@ -405,6 +432,7 @@ function resolveRefs(p, refs, endTime) {
     (p[key] || []).forEach((it, i) => {
       if (it.start != null) it.start = T(it.start, `${key}[${i}].start`);
       if (it.end != null) it.end = T(it.end, `${key}[${i}].end`);
+      if (Array.isArray(it.cues)) it.cues = it.cues.map((c, j) => ({ ...c, at: T(c.at, `${key}[${i}].cues[${j}].at`) }));
     });
   }
   // ワイプ・音：end を書いたら out にする（画像・ループ用）

@@ -11,7 +11,7 @@ import { drawMotionElement, motionBox, element as motionElement } from './motion
 import { FONTS } from './fonts.js';
 import { drawText, measureText, textBounds } from './text.js';
 export { drawText, measureText };
-import { drawGen } from './gens/index.js';
+import { drawGen, GENS } from './gens/index.js';
 import './gens/all.js';
 import { applyPost, applyLook, GRADES } from './post.js';
 import { drawPortraits } from './portrait.js';
@@ -346,6 +346,15 @@ export async function loadFonts(project) {
   for (const tx of project.texts) {
     const f = FONTS[tx.font] || FONTS.gothic;
     jobs.push(document.fonts.load(`${f.weight} 40px ${f.family}`, tx.text).catch(() => {}));
+  }
+  // 文字を描くジェネレーター（レースの名前など）
+  for (const g of project.gens || []) {
+    const ft = GENS[g.type]?.fontText?.(g);
+    if (!ft) continue;
+    for (const key of ft.fonts || ['gothic']) {
+      const f = FONTS[key] || FONTS.gothic;
+      jobs.push(document.fonts.load(`${f.weight} 40px ${f.family}`, ft.text).catch(() => {}));
+    }
   }
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 12000))]);
 }

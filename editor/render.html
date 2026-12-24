@@ -22,6 +22,9 @@ import { mixdown } from './js/engine/audio.js';
 import { AudioFeatures, needsAudio } from './js/engine/audiofeat.js';
 import { GENS } from './js/engine/gens/index.js';
 import { ensureLips } from './js/engine/lips.js';
+import { composePsd, radioGroups, missingNames, cropBox } from './js/engine/psd.js';
+import { autoRig, rigFor, FACES } from './js/engine/psdrig.js';
+import { FONTS } from './js/engine/fonts.js';
 
 async function load(projectJson) {
   const project = expandGenerated({ ...projectJson, media: { ...projectJson.media } });
@@ -37,6 +40,15 @@ async function load(projectJson) {
     project.media[id] = { ...meta, ...m, duration: meta.duration, width: meta.width, height: meta.height, hasAudio: meta.hasAudio, kind: meta.kind };
   }
   const p = normalizeProject(project);
+  // PSD の立ち絵：指定したレイヤー名が見つからなければ知らせる
+  for (const x of p.portraits || []) {
+    const doc = x.psd ? lib.get(x.psd)?.psd : null;
+    if (!doc) continue;
+    const rig = rigFor(doc, x);
+    for (const n of rig.notes) console.error(`△ 立ち絵 ${x.id}: ${n}`);
+    const miss = missingNames(doc, [rig.parts, rig.blink, ...Object.values(rig.mouth), ...Object.values(rig.faces)]);
+    for (const n of new Set(miss)) console.error(`△ 立ち絵 ${x.id}: PSD に「${n}」がありません（node editor/tools/psd.mjs list で名前を確認）`);
+  }
   // セリフの音声に口パクのデータがなければ、音量から作る
   await ensureLips(p, (id) => lib.decodeAudio(id, 48000));
   await loadFonts(p);
@@ -128,6 +140,66 @@ window.renderSheet = async (projectJson, n = 12, cols = 4) => {
   }
   save(await new Promise((r) => sheet.toBlob(r, 'image/png')), 'sheet.png');
   return true;
+};
+/**
+ * PSD の立ち絵の見本：表情・口・まばたき（自動の割り当て）と、各フォルダの選択肢（*）を並べた画像
+ * opts: { folders: ["目", "口"] で絞り込み, h: 1 枚の高さ, rig: portrait と同じ parts/mouth/blink/faces の指定 }
+ */
+window.renderPsdSheet = async (name, opts = {}) => {
+  const files = [...document.getElementById('files').files];
+  const f = files.find((x) => x.name === name);
+  if (!f) throw new Error(`ファイルがありません: ${name}`);
+  const lib = new MediaLibrary();
+  await lib.add(f, 'psd');
+  const doc = lib.get('psd').psd;
+  const rig = rigFor(doc, opts.rig || {});
+  const h = opts.h || 260;
+  // zoom: "face"（顔だけ大きく）/ "bust"（胸から上）
+  const box = opts.zoom ? cropBox(doc, opts.zoom, rig.faceFolders) : null;
+  const compose = (sels, o) => composePsd(doc, sels, { ...o, box });
+  const font = FONTS.gothic;
+  await document.fonts.load(`${font.weight} 16px ${font.family}`, 'あいうえお目口眉表情').catch(() => {});
+  const rows = [];
+  // 1 行目：表情（自動の割り当て）
+  rows.push({ title: `表情（face）${rig.preset ? ` ・プリセット ${rig.preset}` : ''}`, items: [['normal', []], ...Object.entries(rig.faces).map(([k, v]) => [k, [v]])].map(([k, sels]) => ({ label: k, sels: [rig.parts, ...sels] })) });
+  // 2 行目：口パク・まばたき
+  rows.push({ title: '口パク（mouth）・まばたき（blink）', items: [
+    ...Object.entries(rig.mouth).map(([k, v]) => ({ label: `口 ${k}`, sels: [rig.parts, v] })),
+    ...(rig.blink ? [{ label: 'まばたき', sels: [rig.parts, rig.blink] }] : []),
+  ] });
+  if (Object.keys(rig.poses || {}).length) rows.push({ title: 'ポーズ（pose）', items: Object.entries(rig.poses).map(([k, v]) => ({ label: k, sels: [rig.parts, v] })) });
+  for (const g of radioGroups(doc)) {
+    if (opts.folders && !opts.folders.some((x) => g.path.includes(x))) continue;
+    rows.push({ title: `${g.path}（${g.options.length}）`, items: g.options.map((o) => ({ label: o, sels: [rig.parts, { [g.path]: o }] })) });
+  }
+  const cols = Math.min(10, Math.max(...rows.map((r) => r.items.length)));
+  const sample = compose([], { height: h });
+  const cw = Math.ceil((sample.width / sample.height) * h) + 16, chh = h + 34;
+  let lines = 0;
+  for (const r of rows) lines += 1 + Math.ceil(r.items.length / cols);
+  const c = document.getElementById('still');
+  c.width = cols * cw;
+  c.height = rows.length * 34 + (lines - rows.length) * chh + 10;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e9edf3'; g.fillRect(0, 0, c.width, c.height);
+  let y = 0;
+  for (const r of rows) {
+    g.fillStyle = '#1d2433'; g.fillRect(0, y, c.width, 30);
+    g.fillStyle = '#ffffff'; g.font = `${font.weight} 18px ${font.family}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillText(r.title, 10, y + 15);
+    y += 34;
+    r.items.forEach((it, i) => {
+      const x = (i % cols) * cw, yy = y + Math.floor(i / cols) * chh;
+      const img = compose(it.sels, { height: h });
+      const w = (img.width / img.height) * h;
+      g.drawImage(img.image, x + (cw - w) / 2, yy, w, h);
+      g.fillStyle = '#1d2433'; g.font = `700 15px ${font.family}`; g.textAlign = 'center';
+      g.fillText(it.label.length > 14 ? it.label.slice(0, 13) + '…' : it.label, x + cw / 2, yy + h + 16);
+    });
+    y += Math.ceil(r.items.length / cols) * chh;
+  }
+  save(await new Promise((r) => c.toBlob(r, 'image/png')), 'psd_sheet.png');
+  return { width: doc.width, height: doc.height, groups: radioGroups(doc).length, rig: autoRig(doc) };
 };
 window.ready = true;
 </script>

@@ -125,14 +125,16 @@ export function voiceTimeline(project, layout, getBuffer, opts = {}) {
     if (!r) return;
     for (const [a, b] of r) out.push([start + (a - mIn) / speed, start + (b - mIn) / speed]);
   };
+  // duck を付けた映像の音（実況のゲーム音など）は、声ではないので数えない
+  const isDucked = (x) => x.duck > 0 && x.duck < 1;
   for (const L of layout) {
     const c = L.clip;
-    if (!(c.volume > 0)) continue;
+    if (!(c.volume > 0) || isDucked(c)) continue;
     const buf = getBuffer(c.media);
     if (buf) addFrom(buf, c.in, c.out, L.start, c.speed || 1);
   }
   for (const o of project.overlays || []) {
-    if (!(o.volume > 0)) continue;
+    if (!(o.volume > 0) || isDucked(o)) continue;
     const buf = getBuffer(o.media);
     if (buf) addFrom(buf, o.in, o.out, o.start, o.speed || 1);
   }
