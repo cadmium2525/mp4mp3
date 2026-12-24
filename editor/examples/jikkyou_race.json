@@ -15,7 +15,7 @@
   "dialogue": {
     "start": 0.4,
     "subtitles": { "y": 0.9, "maxWidth": 0.4, "size": 0.05 },
-    "creditStyle": { "x": 0.02, "y": 0.2, "anchor": "left", "align": "left", "size": 0.022 },
+    "credits": ["立ち絵：坂本アヒル"],
     "lines": [
       { "id": "hi1", "speaker": "a", "text": "ずんだもんと、", "face": "happy", "pose": "raise" },
       { "id": "hi2", "speaker": "b", "text": "四国めたんの、", "face": "smile", "pose": "palm" },
@@ -54,8 +54,7 @@
     { "id": "pb", "speaker": "b", "psd": "metan", "crop": "bust", "x": 0.86, "h": 0.6 }
   ],
   "texts": [
-    { "id": "title", "text": "ずんだもん vs 四国めたん\nビー玉レース実況", "start": 0, "end": "@end", "x": 0.02, "y": 0.09, "anchor": "left", "align": "left", "size": 0.04, "font": "rounded", "color": "#ffd23d", "stroke": "#1a1a1a", "strokeWidth": 0.16, "anim": "none", "exit": "none" },
-    { "id": "tachie_credit", "text": "立ち絵：坂本アヒル", "start": 0, "end": "@end", "x": 0.02, "y": 0.275, "anchor": "left", "align": "left", "size": 0.022, "font": "gothic", "color": "#ffffff", "stroke": "#000000", "strokeWidth": 0.14, "opacity": 0.85, "anim": "none", "exit": "none" }
+    { "id": "title", "text": "ずんだもん vs 四国めたん\nビー玉レース実況", "start": 0, "end": "@end", "x": 0.02, "y": 0.09, "anchor": "left", "align": "left", "size": 0.04, "font": "rounded", "color": "#ffd23d", "stroke": "#1a1a1a", "strokeWidth": 0.16, "anim": "none", "exit": "none" }
   ],
   "audios": [
     { "compose": { "style": "kawaii", "seconds": "@end", "seed": 3, "energy": 0.7 }, "start": 0, "volume": 0.22, "duck": 0.45 },

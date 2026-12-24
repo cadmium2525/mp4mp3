@@ -21,6 +21,7 @@ export const PRESETS = [
   {
     id: 'ahiru-zundamon-v3',
     label: '坂本アヒル式ずんだもん V3.x（基本版・上向き版）',
+    facing: 'left', // 顔と体が少し画面の左を向いている
     match: (g) => g('枝豆') && g('口')?.options.includes('むふ') && g('口')?.options.includes('ほあー') && g('目')?.options.includes('閉じ目'),
     rig: {
       parts: { 口: 'むふ', 目: g0('基本目', '普通目'), 眉: '基本眉', 顔色: 'ほっぺ基本', 枝豆: '枝豆通常', 左腕: '基本', 右腕: '基本' },
@@ -58,6 +59,7 @@ export const PRESETS = [
   {
     id: 'ahiru-metan-2',
     label: '坂本アヒル式四国めたん 2.x',
+    facing: 'left',
     match: (g, doc) => g('口')?.options.includes('わあー') && g('口')?.options.includes('ほほえみ') && doc.nodes.some((n) => /ツインドリル/.test(n.name)),
     rig: {
       parts: { 口: 'ほほえみ', 目: '目セット', '目セット/黒目': 'カメラ目線', 眉: 'ごきげん', 顔色: '普通2', 左腕: '普通', 右腕: '普通' },
@@ -230,6 +232,7 @@ export function autoRig(doc) {
       return [k, o];
     })) : v);
     rig.preset = preset.id;
+    rig.facing = preset.facing || null;
     rig.parts = fix(preset.rig.parts);
     rig.mouth = Object.fromEntries(Object.entries(preset.rig.mouth).map(([k, v]) => [k, fix(v)]));
     rig.blink = fix(preset.rig.blink);
@@ -285,6 +288,7 @@ export function rigFor(doc, p) {
     faceFolders: auto.faceFolders || [],
     eyePath: auto.eyePath || null,
     preset: auto.preset || null,
+    facing: p.facing || auto.facing || null,
   };
 }
 

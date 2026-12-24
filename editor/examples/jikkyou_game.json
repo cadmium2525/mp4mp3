@@ -19,6 +19,7 @@
   "dialogue": {
     "start": 0.5,
     "subtitles": { "y": 0.92, "maxWidth": 0.56, "size": 0.05 },
+    "credits": ["立ち絵：坂本アヒル"],
     "lines": [
       { "id": "hi", "speaker": "a", "text": "ずんだもんと、", "face": "happy", "pose": "raise" },
       { "id": "hi2", "speaker": "b", "text": "四国めたんの実況よ。", "face": "smile" },

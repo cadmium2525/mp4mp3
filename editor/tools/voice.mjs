@@ -365,14 +365,23 @@ export async function prepareVoices(project0, opts = {}) {
         }
       });
 
-      // 4. クレジット（「VOICEVOX:ずんだもん」）
-      const creditMode = dialogue.credit ?? 'corner';
+      // 4. クレジット（「VOICEVOX:ずんだもん」＋ credits に書いたもの）
+      //    既定 "end"：最後のセリフのあと、動画の終わりに少しだけ（creditSeconds 秒、足りなければ動画を延ばす）
+      //    "corner"：最初から最後まで右上に小さく / false：動画内に出さない（説明欄に書く）
+      const creditMode = dialogue.credit ?? 'end';
       creditModeOut = creditMode;
+      for (const x of Array.isArray(dialogue.credits) ? dialogue.credits : dialogue.credits ? [dialogue.credits] : []) if (String(x).trim()) credits.add(String(x).trim());
       if (creditMode && credits.size) {
         const text = [...credits].join('\n');
-        const c = creditMode === 'end'
-          ? { start: Math.max(0, endTime - 4), end: endTime, x: 0.5, y: 0.5, size: 0.045, anim: 'fade', exit: 'fade' }
-          : { start: 0, end: endTime, x: 0.985, y: P ? 0.03 : 0.04, anchor: 'right', align: 'right', size: 0.024, anim: 'none', exit: 'none', opacity: 0.85 };
+        let c;
+        if (creditMode === 'end') {
+          const st = r3(lastEnd + 0.3), secs = Math.max(1.5, num(dialogue.creditSeconds, 3));
+          // メインの映像（ゲームの録画など）があるときは、映像の最後の secs 秒に出す（atEnd。書き出しのときに映像の長さから決まる）
+          const onClips = !!project.clips?.length;
+          if (!onClips) endTime = Math.max(endTime, r3(st + secs));
+          // 背景が何でも読めるように、半透明の黒い板に載せる
+          c = { start: st, end: onClips ? r3(st + secs) : endTime, ...(onClips ? { atEnd: true } : {}), x: 0.5, y: r3(subCfg?.y ?? subY), size: P ? 0.028 : 0.03, lineHeight: 1.35, bg: 'rgba(8,10,18,0.8)', stroke: null, strokeWidth: 0, anim: 'fade', exit: 'none' };
+        } else c = { start: 0, end: endTime, x: 0.985, y: P ? 0.03 : 0.04, anchor: 'right', align: 'right', size: 0.024, anim: 'none', exit: 'none', opacity: 0.85 };
         project.texts.push({ id: 'voicevox_credit', text, style: 'telop', font: 'gothic', color: '#ffffff', stroke: '#000000', strokeWidth: 0.14, bg: null, shadow: false, lineHeight: 1.2, ...c, ...(typeof dialogue.creditStyle === 'object' ? dialogue.creditStyle : {}) });
       }
     }
@@ -469,7 +478,7 @@ export function bake(result, outPath, mediaDir) {
 /** セリフの表（エージェントが時刻を確かめる用） */
 export function linesTable(result) {
   const rows = result.lines.map((l) => `  ${l.start.toFixed(2).padStart(7)} → ${l.end.toFixed(2).padStart(7)}  @${l.id}  ${l.speaker}: ${String(l.text).replace(/\n/g, ' ')}`);
-  return [`セリフ ${result.lines.length} 行（全体 ${result.end?.toFixed(2)} 秒まで。"@end" = ${result.end?.toFixed(2)}）`, ...rows, ...(result.credits.length ? [`クレジット（${result.creditMode === false ? '動画内には表示しない設定。投稿の説明欄に書くこと' : '動画内に表示'}）: ${result.credits.join(' / ')}`] : []), ...(result.notes || []).map((n) => `△ ${n}`)].join('\n');
+  return [`セリフ ${result.lines.length} 行（全体 ${result.end?.toFixed(2)} 秒まで。"@end" = ${result.end?.toFixed(2)}）`, ...rows, ...(result.credits.length ? [`クレジット（${result.creditMode === false ? '動画内には表示しない設定。投稿の説明欄に書くこと' : result.creditMode === 'corner' ? '右上にずっと表示' : '動画の最後に表示'}）: ${result.credits.join(' / ')}`] : []), ...(result.notes || []).map((n) => `△ ${n}`)].join('\n');
 }
 
 /* ---------- コマンドとして ---------- */

@@ -36,7 +36,7 @@ export function newPortrait(o = {}) {
     speaker: null, start: 0, end: 1e9,
     x: 0.82, y: 1, h: 0.5,
     image: null, psd: null, mouth: null, blink: null, layered: false, builtin: null, face: null, pose: null, crop: null, cues: null,
-    flip: false, anim: 'slide', talk: 'bounce', idle: true, dim: 0.35, opacity: 1,
+    flip: 'auto', anim: 'slide', talk: 'bounce', idle: true, dim: 0.35, opacity: 1,
     ...o,
   };
 }
@@ -114,8 +114,21 @@ function psdRig(doc, p) {
   return r;
 }
 
+/**
+ * 左右反転するか。flip が true / false ならそのとおり。
+ * "auto"（既定）：向き（facing。坂本アヒルさんの PSD は自動でわかる）が分かれば、画面の真ん中を向くように反転する
+ * （左を向いた絵が画面の左側にいるときなど）
+ */
+export function portraitFlipped(p, facing = p.facing) {
+  if (p.flip === true || p.flip === false) return p.flip;
+  const x = p.x ?? 0.82;
+  if (facing === 'left') return x < 0.5;
+  if (facing === 'right') return x > 0.5;
+  return false;
+}
+
 /** PSD の立ち絵の、時刻 t の絵（ポーズ・表情・口・まばたきを合成） */
-function psdImage(doc, p, m, blink, face, pose, hPx) {
+function psdImage(doc, p, m, blink, face, pose, hPx, flip) {
   const rig = psdRig(doc, p);
   const fs = faceSel(rig, face);
   const ps = pose && pose !== 'normal' ? rig.poses?.[pose] || null : null;
@@ -123,12 +136,12 @@ function psdImage(doc, p, m, blink, face, pose, hPx) {
   const doBlink = blink && rig.blink && !faceKeepsEyes(rig, fs);
   const sels = [rig.parts, ps, fs, m.speaking || m.v !== 'N' ? mouthSel(rig, m.v) : null, doBlink ? rig.blink : null];
   const box = p.crop ? cropOf(doc, p, rig) : null;
-  if (!box) return composePsd(doc, sels, { height: hPx * 1.5, flip: !!p.flip, trim: p.trim !== false });
+  if (!box) return composePsd(doc, sels, { height: hPx * 1.5, flip, trim: p.trim !== false });
   // 切り抜いたときは下を少し余分に描く（ジャンプなどで持ち上がっても切れ目が見えないように）
   const bottom = Math.min(doc.bbox.y + doc.bbox.h, box.y + box.h * 1.2);
   const ext = { ...box, h: bottom - box.y };
   const below = ext.h / box.h - 1;
-  const img = composePsd(doc, sels, { height: hPx * 1.5 * (1 + below), flip: !!p.flip, box: ext });
+  const img = composePsd(doc, sels, { height: hPx * 1.5 * (1 + below), flip, box: ext });
   return { ...img, below };
 }
 const cropCache = new WeakMap();
@@ -184,12 +197,14 @@ function drawOne(ctx, W, H, p, t, m, dim, imageOf) {
   const face = faceAt(p, t);
   const cx = (p.x ?? 0.82) * W + dx + act.dx * hPx, bottom = (p.y ?? 1) * H + act.dy * hPx;
   const blink = blinking(p, t);
+  const psdDoc = p.psd ? imageOf?.(p.psd)?.psd : null;
+  const flip = portraitFlipped(p, p.facing || (psdDoc ? psdRig(psdDoc, p).facing : null));
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(cx, bottom - hop);
   if (act.rot) ctx.rotate(act.rot);
-  ctx.scale(scale * act.s * (p.flip ? -1 : 1), scale * act.s * breath);
+  ctx.scale(scale * act.s * (flip ? -1 : 1), scale * act.s * breath);
   if (p.builtin) {
     const cfg = typeof p.builtin === 'object' ? p.builtin : {};
     if (dim > 0) {
@@ -211,8 +226,7 @@ function drawOne(ctx, W, H, p, t, m, dim, imageOf) {
     return;
   }
   // PSD の立ち絵：表情・口・目を選んで合成した 1 枚を描く
-  const psdDoc = p.psd ? imageOf?.(p.psd)?.psd : null;
-  const psdImg = psdDoc ? psdImage(psdDoc, p, m, blink, face, poseAt(p, t), hPx) : null;
+  const psdImg = psdDoc ? psdImage(psdDoc, p, m, blink, face, poseAt(p, t), hPx, flip) : null;
   const base = psdImg || (p.image ? imageOf?.(p.image) : null);
   if (!base) { ctx.restore(); return; }
   // below：絵の下にはみ出して描く分（切り抜いた PSD の立ち絵。画面の下で隠れる）

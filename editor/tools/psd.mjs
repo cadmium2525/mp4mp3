@@ -56,6 +56,7 @@ if (cmd === 'list') {
   console.log('選択肢のあるフォルダ:');
   for (const g of radioGroups(doc)) console.log(`  ${g.path}: ${g.options.map((o) => (o === g.current ? `[${o}]` : o)).join(' / ')}`);
   console.log(rig.preset ? `\nプリセット: ${rig.preset}（手で合わせた割り当てを使います）` : '\nプリセット: なし（名前から自動で探しました）');
+  console.log(rig.facing ? `向き: 画面の${rig.facing === 'left' ? '左' : '右'}向き（flip を書かなければ、画面の真ん中を向くように自動で反転）` : '向き: 不明（左右どちらかを向いた絵なら、立ち絵に "facing": "left" か "right" を書くと、真ん中を向くように自動で反転）');
   console.log('自動の割り当て（合わないところは portraits に書いて上書き）:');
   const show = (v) => (v ? Object.entries(v).map(([k, o]) => (o === true ? `${k}（表示）` : `${k}/${o}`)).join(' + ') : '（なし）');
   console.log(`  ふだん（parts）: ${show(rig.parts)}`);

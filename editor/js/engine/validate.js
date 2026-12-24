@@ -22,16 +22,16 @@ const KEYS = {
   motion: ['id', 'ref', 'start', 'end', 'x', 'y', 'w', 'cover', 'mode', 'hold', 'speed', 'offset', 'transparent', 'colors', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
   media: ['id', 'name', 'kind', 'duration', 'width', 'height', 'hasAudio', 'silences', 'beats', 'gen', 'lips', 'voice'],
   clip: ['id', 'media', 'in', 'out', 'speed', 'volume', 'voice', 'duck', 'fit', 'fill', 'zoom', 'x', 'y', 'kenburns', 'filter', 'look', 'lookAmount', 'transition', 'cutout'],
-  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap', 'group', 'anchor', 'maxWidth', 'fit'],
+  text: ['id', 'text', 'start', 'end', 'style', 'font', 'color', 'stroke', 'strokeWidth', 'strokes', 'bg', 'shadow', 'glow', 'extrude', 'size', 'x', 'y', 'anim', 'animOut', 'exit', 'loop', 'charDelay', 'charOrder', 'charDur', 'spacing', 'lineHeight', 'karaoke', 'opacity', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'count', 'typeSpeed', 'cursor', 'align', 'react', 'cap', 'group', 'anchor', 'maxWidth', 'fit', 'atEnd'],
   shape: ['id', 'kind', 'start', 'end', 'x', 'y', 'w', 'h', 'rotation', 'fill', 'stroke', 'strokeWidth', 'radius', 'opacity', 'shadow', 'anim', 'animOut', 'loop', 'scale', 'rx', 'ry', 'perspective', 'to', 'keys', 'ease', 'group'],
   overlay: ['id', 'media', 'start', 'in', 'out', 'speed', 'volume', 'duck', 'voice', 'x', 'y', 'w', 'h', 'panX', 'panY', 'rotation', 'opacity', 'scale', 'rx', 'ry', 'perspective', 'mask', 'radius', 'border', 'borderColor', 'shadow', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'cutout', 'group', 'end'],
   gen: ['id', 'type', 'start', 'end', 'x', 'y', 'w', 'h', 'z', 'opacity', 'blend', 'rotation', 'scale', 'rx', 'ry', 'perspective', 'speed', 'offset', 'seed', 'params', 'colors', 'palette', 'mask', 'react', 'anim', 'animOut', 'loop', 'keys', 'to', 'ease', 'group'],
   effect: ['id', 'type', 'start', 'end', 'intensity', 'params', 'on', 'react', 'beat', 'keys', 'to', 'ease', 'scale', 'x', 'y', 'rotation', 'group'],
   audio: ['id', 'media', 'start', 'in', 'out', 'volume', 'fadeIn', 'fadeOut', 'loop', 'duck', 'sfx', 'song', 'compose', 'auto', 'group', 'speaker', 'end'],
-  portrait: ['id', 'speaker', 'start', 'end', 'x', 'y', 'h', 'image', 'psd', 'parts', 'mouth', 'blink', 'faces', 'face', 'poses', 'pose', 'crop', 'cues', 'rig', 'trim', 'layered', 'builtin', 'flip', 'anim', 'talk', 'idle', 'dim', 'opacity'],
+  portrait: ['id', 'speaker', 'start', 'end', 'x', 'y', 'h', 'image', 'psd', 'parts', 'mouth', 'blink', 'faces', 'face', 'poses', 'pose', 'crop', 'cues', 'rig', 'trim', 'layered', 'builtin', 'flip', 'facing', 'anim', 'talk', 'idle', 'dim', 'opacity'],
   speaker: ['name', 'voicevox', 'color', 'volume', 'subtitle'],
   voicevox: ['character', 'style', 'id', 'speed', 'pitch', 'intonation', 'volume', 'pre', 'post', 'pause'],
-  dialogue: ['lines', 'start', 'gap', 'sentenceGap', 'tail', 'split', 'subtitles', 'credit', 'creditStyle'],
+  dialogue: ['lines', 'start', 'gap', 'sentenceGap', 'tail', 'split', 'subtitles', 'credit', 'credits', 'creditSeconds', 'creditStyle'],
   line: ['id', 'speaker', 'text', 'read', 'style', 'styleId', 'at', 'wait', 'gap', 'split', 'subtitle', 'subtitleStyle', 'speed', 'pitch', 'intonation', 'volume', 'pre', 'post', 'pause', 'face', 'pose', 'action', 'react', 'overlap'],
 };
 
@@ -58,7 +58,9 @@ function checkDialogue(p, err, warn, unknown) {
     else {
       unknown(dlg, 'dialogue', 'dialogue');
       if (!Array.isArray(dlg.lines) || !dlg.lines.length) err('dialogue.lines', 'セリフの配列が必要です');
-      if (dlg.credit != null && ![false, 'corner', 'end'].includes(dlg.credit)) err('dialogue.credit', '"corner"（右上に小さく・既定）/ "end"（最後に）/ false（説明欄に書く場合）');
+      if (dlg.credit != null && ![false, 'corner', 'end'].includes(dlg.credit)) err('dialogue.credit', '"end"（最後に少しだけ・既定）/ "corner"（ずっと右上に小さく）/ false（動画内に出さず説明欄に書く場合）');
+      if (dlg.credits != null && typeof dlg.credits !== 'string' && !(Array.isArray(dlg.credits) && dlg.credits.every((x) => typeof x === 'string'))) err('dialogue.credits', 'クレジットに足す行の配列です（例 ["立ち絵：坂本アヒル"]）');
+      if (dlg.creditSeconds != null && !(typeof dlg.creditSeconds === 'number' && dlg.creditSeconds > 0)) err('dialogue.creditSeconds', '最後にクレジットを出す秒数（数字）です');
       (dlg.lines || []).forEach((ln, i) => {
         const path = `dialogue.lines[${i}]`;
         unknown(ln, 'line', path);
@@ -201,6 +203,8 @@ export function validateProject(p) {
     if (x.pose != null && typeof x.pose !== 'string') err(`${path}.pose`, 'ポーズの名前（"point" など）で指定してください');
     if (x.crop != null && !(x.crop === 'face' || x.crop === 'bust' || (Array.isArray(x.crop) && x.crop.length === 4 && x.crop.every((v) => typeof v === 'number')))) err(`${path}.crop`, '"bust"（胸から上）・"face"（顔）・[x0, y0, x1, y1]（0〜1 の割合）のどれかで指定してください');
     if (x.crop != null && !x.psd) warn(`${path}.crop`, 'crop は PSD の立ち絵（psd）のときだけ使えます');
+    if (x.flip != null && ![true, false, 'auto'].includes(x.flip)) err(`${path}.flip`, 'true（反転）・false（反転しない）・"auto"（向きに合わせて画面の真ん中を向く・既定）のどれかです');
+    if (x.facing != null && !['left', 'right', 'front'].includes(x.facing)) err(`${path}.facing`, '"left"（絵が画面の左を向いている）・"right"・"front"（正面）のどれかです');
     if (x.poses != null && (typeof x.poses !== 'object' || Array.isArray(x.poses))) err(`${path}.poses`, '{ "ポーズ名": { "フォルダ": "選択肢" } } の形で指定してください');
     if (x.cues != null) {
       if (!Array.isArray(x.cues)) err(`${path}.cues`, '[{ "at": 秒, "face": "smile", "action": "jump" }, ...] の形で指定してください');

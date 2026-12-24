@@ -407,5 +407,22 @@ export function normalizeProject(p) {
     return newOverlay({ id: o.media, ...m }, o.start ?? 0, defined(o));
   });
   proj.portraits = (p.portraits || []).map((x, i) => newPortrait({ x: i % 2 ? 0.18 : 0.82, ...defined(x) }));
+  // atEnd：メインの映像（clips）があれば、その終わりに合わせて出す（最後のクレジットなど。長さはそのまま）
+  const lay = proj.clips.length && proj.texts.some((t) => t.atEnd) ? layoutClips(proj) : null;
+  const clipEnd = lay?.length ? lay[lay.length - 1].end : 0;
+  //   セリフの字幕（group "dlg_…"）と重なるなら、話し終わってから出す。時間が足りなければ画面の上に出す
+  if (clipEnd > 0) {
+    const talkEnd = Math.max(0, ...proj.texts.filter((t) => String(t.group || '').startsWith('dlg_') && t.start < clipEnd).map((t) => t.end));
+    for (const t of proj.texts) {
+      if (!t.atEnd) continue;
+      const d = Math.max(0.5, t.end - t.start);
+      t.end = clipEnd;
+      t.start = Math.max(0, clipEnd - d);
+      if (talkEnd > t.start) {
+        if (clipEnd - talkEnd >= 1.5) t.start = talkEnd + Math.min(0.3, clipEnd - talkEnd - 1.5);
+        else t.y = Math.min(t.y ?? 0.5, 0.09);
+      }
+    }
+  }
   return proj;
 }

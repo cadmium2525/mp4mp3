@@ -258,9 +258,8 @@ function trimBox(doc) {
 export function composePsd(doc, sels, { height = null, flip = false, trim = true, box: crop = null } = {}) {
   const vis = new Map();
   for (const s of sels) applySelection(doc, vis, s);
-  let box = crop || (trim ? doc.bbox : { x: 0, y: 0, w: doc.width, h: doc.height });
-  // 反転するときは切り抜く範囲も左右を入れかえる
-  if (crop && flip) box = { ...box, x: doc.width - box.x - box.w };
+  // flip は「:flipx の差し替えレイヤーを使う」だけ。絵そのものの左右反転は描く側（立ち絵）で行うので、範囲はそのまま
+  const box = crop || (trim ? doc.bbox : { x: 0, y: 0, w: doc.width, h: doc.height });
   // 高さを 32px 刻みに丸めてキャッシュを効かせる（大きすぎる縮小は画質が落ちるので、必要な大きさで合成）
   const want = height ? Math.min(box.h, Math.ceil(height / 32) * 32) : box.h;
   const scale = want / box.h;

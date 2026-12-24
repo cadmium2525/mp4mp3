@@ -78,7 +78,8 @@ node editor/tools/tachie.mjs --accept-terms     # 坂本アヒルさんの無料
 - BGM は `compose`（`seconds: "@end"` で動画の長さぴったり）。`duck` でセリフの間だけ自動で小さくなる
 - 画像を出す：`"overlays": [{ "media": "photo", "start": "@a1", "end": "@a1.end", "x": 0.5, "y": 0.42, "h": 0.5 }]`
 - 立ち絵の位置：横長なら左右の端（x 0.14 / 0.86、h 0.5 くらい）、縦長（ショート）なら下に並べて（x 0.25 / 0.75、h 0.3 くらい）。縦長では字幕が自動で立ち絵の頭の上に出る（`"subtitles": { "y": 0.6 }` で変えられる）
-- クレジットは既定で右上に小さく入る（`"credit": "end"` で最後に、`false` なら動画内に出さない → 投稿文に必ず書く）
+- クレジットは既定で **最後のセリフのあとに 3 秒だけ** 出る（`"credit": "corner"` で最初から最後まで右上に小さく、`false` なら動画内に出さない → 投稿文に必ず書く）。ほかのクレジットは `"credits": ["立ち絵：〇〇"]` で一緒に出せる
+- VOICEVOX の規約が求めるのは「クレジットを記載すること」で、ずっと表示しておく必要はない（最後に出す・説明欄に書く、のどちらでもよい。両方書くとより丁寧）
 
 ### 立ち絵の画像を使うとき
 
@@ -108,6 +109,8 @@ node editor/tools/tachie.mjs --accept-terms     # 坂本アヒルさんの無料
 ]
 ```
 
+- 2 人とも絵が少し画面の左を向いているので、**画面の左側に置いた方は自動で左右反転して真ん中を向く**（`flip` を書かない場合。`"flip": false` で反転しない）
+- 立ち絵のクレジットは任意だが、`"dialogue": { "credits": ["立ち絵：坂本アヒル"] }` で最後のクレジットに一緒に出すとよい
 - 口パク・まばたきは自動。**表情・ポーズ・動きはセリフに書く**：
   `{ "speaker": "a", "text": "抜き返したのだ！", "face": "happy", "pose": "banzai", "action": "jump", "react": { "b": "troubled" } }`
 - 表情 `face`：normal smile happy surprise shock angry sad cry troubled panic smug shy doubt
