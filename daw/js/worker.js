@@ -2,8 +2,7 @@
  * かなでる：重い計算（曲の描画・解析・効果音・書き出し）を画面の外で行うワーカー。
  */
 import { renderSong, autoMix } from './engine/mix.js';
-import { renderAnySfx, sfxFromPreset, drum } from './engine/sfx.js';
-import { renderSfx } from './engine/sfx.js';
+import { renderSfx, sfxFromPreset, drum } from './engine/sfx.js';
 import { renderNotes } from './engine/instruments.js';
 import { resolveInst, KITS, DRUM_PEAK } from './engine/presets.js';
 import { applyChain } from './engine/fx.js';
@@ -64,7 +63,7 @@ function handle(m) {
     }
     case 'sfx': {
       const def = m.spec.preset ? sfxFromPreset(m.spec) : m.spec;
-      const [L, R] = renderAnySfx(m.spec, 48000);
+      const [L, R] = renderSfx(def, 48000);
       const stats = { ...sfxStats(L, R, 48000), phoneLoss: phoneLoss(L, R, 48000) };
       return post({ type: 'done', id: m.id, L, R, sr: 48000, stats, def }, [L.buffer, R.buffer]);
     }

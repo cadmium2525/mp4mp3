@@ -9,6 +9,7 @@
 import { Osc, Noise, SVF, Biquad, rng, curve, clamp, dbToGain, softClip, stereo, TAU, curveEnd } from './dsp.js';
 import { applyChain, limit } from './fx.js';
 import { maxMomentary } from './analyze.js';
+import { pack, packCategories } from './sfxpack.js';
 
 /* ---------------- 層（レイヤー）の描画 ---------------- */
 
@@ -870,3 +871,6 @@ Object.assign(SFX_PRESETS, {
   charge: { cat: 'cine', label: 'チャージ（溜め）→ 発射', make: (o, r) => { const L = 1.2 * Lg(o); return { layers: [{ src: 'sine', voices: 3, detune: 14, width: 1, len: L, freq: [[0, 200 * P(o)], [L, 3200 * P(o), 'in']], amp: [[0, 0], [L * 0.95, 1, 'in'], [L, 0]], tremolo: undefined, vibrato: { rate: 18, depth: 0.3 }, gain: -6 }, { src: 'noise', width: 1, len: L, filter: { type: 'bp', freq: [[0, 600], [L, 9000, 'exp']], q: 4 }, amp: [[0, 0], [L * 0.95, 0.8, 'in'], [L, 0]], gain: -8 }, ...at(SFX_PRESETS.laser.make({ ...o, space: 0 }, r), L, 0), ...at(drum('kick', { ...o, punch: 1 }, r), L, -2)], fx: verb(o.space ?? 0.3, 1.1, 1.3) }; } },
   whooshheavy: { cat: 'cine', label: '重いウーシュ', make: (o, r) => { const w = SFX_PRESETS.whoosh.make({ ...o, length: 1.5 * Lg(o), punch: 1, tone: (o.tone || 0) - 0.5, space: 0 }, r); return { layers: [...w.layers, { src: 'sine', len: 0.9 * Lg(o), freq: [[0, 50 * P(o)], [0.5 * Lg(o), 90 * P(o)], [0.9 * Lg(o), 40 * P(o)]], amp: [[0, 0], [0.5 * Lg(o), 1, 'in'], [0.9 * Lg(o), 0, 'out']], drive: 8, gain: -4 }], fx: verb(o.space ?? 0.4, 1.6, 2) }; } },
 });
+
+SFX_CATEGORIES.push(...packCategories);
+Object.assign(SFX_PRESETS, pack);

@@ -186,6 +186,31 @@ node daw/tools/compare.mjs 参考曲.mp3 作った曲.wav --png 比較.png  # �
 | ゲーム | kettei（決定）cancel cursor levelup gameover kaifuku（回復）damage onebeep（3・2・1）warp robot scan |
 | 生活音（追加） | alarm phone ecg knock tick katana swish glass |
 | 映画・予告編 | subdrop risehit taperewind revswell tensionpulse stingdim charge whooshheavy |
+| 字幕・実況（caption） | `stamp` ハンコ（バンッ）、`marker` 蛍光ペン、`pin` ピン留め、`chatIn` 吹き出し（受信）、`chatOut` 送信（スッ）、`counter` 数字カウント、`censor` 伏せ字（ピー）、`reveal` 答え（パカッ） |
+| リアクション（reaction） | `question` 疑問（ん？）、`awkward` 気まずい間（コロコロ）、`deflate` 空気が抜ける、`skid` 急ブレーキ、`wobble` 目が回る、`bonk` おでこにコツン、`tumble` 転がる缶、`panic` 焦り（アワワ） |
+| 小道具・動作（foley） | `keys` 鍵の束、`zipper` ファスナー、`latch` ドアを閉める、`mug` カップを置く、`soda` 炭酸を開ける、`pour` 水を注ぐ、`scissors` ハサミ、`cashier` レジ（お会計） |
+| 自然・風景（nature） | `surf` 浜辺の波、`campfire` 焚き火、`thunder` 遠雷、`birds` 朝の小鳥、`brook` 小川、`snowStep` 雪を踏む、`leaves` 木の葉のざわめき、`underwater` 水中の泡 |
+| 冒険・バトル（battle） | `parry` 剣で弾く、`arrow` 弓矢、`ice` 氷結、`fireball` 火球、`shield` バリア展開、`critical` 会心の一撃、`loot` 宝箱を開く、`teleport` 瞬間移動 |
+| 映像・切り替え（edit） | `film` 映写機、`tvOff` ブラウン管オフ、`tapeStop` テープ停止、`pixel` ピクセル分解、`pageRip` 紙を破る、`iris` 絞り込み、`flashback` 回想へ、`slam` タイトル着地 |
+
+「新着」の48音はアプリ内で合成します。同じ指定とサンプリング周波数なら同じ音になります。`length` は音の動きと発音時間の倍率で、リバーブの余韻は別です。自然音は短い場面用で、両端にフェードがあります。
+
+#### 効果音スタジオの単体版
+
+`node daw/tools/standalone-sfx.mjs SE-Studio.html` で必要なコードを1ファイルにまとめられます。PCのブラウザで開き、音を選んで試聴してください。外部通信は不要です。ローカルファイルでの保存とお気に入りはブラウザの設定に依存し、公開サイトとは共有されません。
+
+#### WAV の一括書き出し
+
+Node.js でリポジトリ直下から実行します。指定した名前で新規フォルダを作り、48 kHz・ステレオ・24 bit の WAV と、音名・ID・秒数を記した `index.csv` を保存します。
+
+```sh
+node daw/tools/export-sfx.mjs se-new           # 新着48音
+node daw/tools/export-sfx.mjs se-battle battle # 冒険・バトルの8音
+node daw/tools/export-sfx.mjs se-all all       # 全プリセット
+node daw/tools/test-sfx.mjs                    # 波形とシードの再現性を検査
+```
+
+#### カスタム効果音
 
 層を直接書くこともできます（音響デザイン：立ち上がり＋胴鳴り＋余韻＋空間を重ねる）：
 

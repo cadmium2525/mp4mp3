@@ -1,0 +1,25 @@
+{
+  "name": "効果音の見本",
+  "width": 1280, "height": 720, "fps": 30,
+  "background": "#10151c", "media": {}, "clips": [],
+  "texts": [
+    { "text": "かなでる   /   SE COLLECTION", "start": 0, "end": 10, "x": 0.5, "y": 0.22, "size": 0.042, "color": "#55e3ac", "stroke": null },
+    { "text": "ハンコ", "start": 0.2, "end": 1.5, "anim": "pop", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null },
+    { "text": "疑問", "start": 1.5, "end": 2.8, "anim": "pop", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null },
+    { "text": "炭酸を開ける", "start": 2.8, "end": 4.4, "anim": "pop", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null },
+    { "text": "朝の小鳥", "start": 4.4, "end": 7.2, "anim": "fade", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null },
+    { "text": "剣で弾く", "start": 7.2, "end": 8.5, "anim": "pop", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null },
+    { "text": "タイトル着地", "start": 8.74, "end": 10, "anim": "pop", "size": 0.102, "x": 0.5, "y": 0.49, "stroke": null }
+  ],
+  "gens": [
+    { "type": "wave", "start": 0, "end": 10, "x": 0.5, "y": 0.76, "w": 0.7, "h": 0.16, "colors": ["#55e3ac"] }
+  ],
+  "audios": [
+    { "start": 0.2, "sfx": { "preset": "stamp" }, "volume": 0.72 },
+    { "start": 1.5, "sfx": { "preset": "question" }, "volume": 0.5 },
+    { "start": 2.8, "sfx": { "preset": "soda" }, "volume": 0.65 },
+    { "start": 4.4, "sfx": { "preset": "birds" }, "volume": 0.38 },
+    { "start": 7.2, "sfx": { "preset": "parry" }, "volume": 0.53 },
+    { "start": 8.5, "sfx": { "preset": "slam", "length": 0.8, "space": 0.16 }, "volume": 0.72 }
+  ]
+}

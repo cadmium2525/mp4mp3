@@ -4,37 +4,43 @@
 import { $, el, toast, slider, openSheet, closeSheet, seg, saveFile, fmtPct } from './ui.js';
 import { call, encodeMp3, playBuffer, audio } from './player.js';
 import { store } from './store.js';
-import { SFX_PRESETS, SFX_CATEGORIES } from './engine/sfx.js';
+import { SFX_PRESETS } from './engine/sfx.js';
+import { sfxPicker } from './sfxpicker.js';
 import { magnitude } from './engine/analyze.js';
 
 let spec = { preset: 'whoosh', pitch: 0, length: 1, tone: 0, seed: 1 };
-let cat = 'trans', last = null, custom = null, back = null;
+let picker, preview, request = 0, last = null, custom = null, back = null;
 
 export function openSfxStudio(opts = {}) {
   back = opts.back;
+  if (opts.preset) spec = { ...spec, preset: opts.preset };
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== 'sfx';
-  $('#sfxBack').onclick = () => back?.();
+  $('#sfxBack').onclick = () => { request++; preview?.stop(); back?.(); };
+  picker = sfxPicker(custom ? null : spec.preset, (preset) => {
+    spec = { ...spec, preset, seed: 1 };
+    custom = null;
+    play();
+  }, savedSounds);
+  if (opts.category) picker.show(opts.category);
   $('#sfxExport').onclick = exportSfx;
   render();
-  play();
+  play(opts.autoplay !== false);
+}
+
+function savedSounds() {
+  const grid = el('div', { class: 'list' });
+  store.list('sfx').then((list) => {
+    if (!list.length) grid.append(el('p', { class: 'note' }, 'まだありません。「保存」で、調整した効果音をここに残せます。'));
+    for (const it of list) grid.append(el('div', { class: 'item', onclick: () => { spec = { ...it.spec }; custom = it.custom || null; picker.show(SFX_PRESETS[spec.preset]?.cat || 'all'); render(); play(); } }, [
+      el('div', { class: 'grow' }, [it.name, el('small', {}, SFX_PRESETS[it.spec.preset]?.label || 'カスタム')]),
+      el('button', { class: 'chip', type: 'button', onclick: async (e) => { e.stopPropagation(); await store.del(it.id, 'sfx'); picker.draw(); } }, '削除'),
+    ]));
+  }).catch(() => grid.append(el('p', { class: 'note' }, 'この環境では保存した音を開けません。')));
+  return grid;
 }
 
 function render() {
   const body = $('#sfxBody');
-  const cats = el('div', { class: 'cats' }, SFX_CATEGORIES.concat([{ id: 'saved', label: '保存した音' }]).map((c) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(c.id === cat), onclick: () => { cat = c.id; render(); } }, c.label)));
-  let grid;
-  if (cat === 'saved') {
-    grid = el('div', { class: 'list' });
-    store.list('sfx').then((list) => {
-      if (!list.length) grid.append(el('p', { class: 'note' }, 'まだありません。「保存」で、調整した効果音をここに残せます。'));
-      for (const it of list) grid.append(el('div', { class: 'item', onclick: () => { spec = { ...it.spec }; custom = it.custom || null; cat = SFX_PRESETS[spec.preset]?.cat || cat; render(); play(); } }, [
-        el('div', { class: 'grow' }, [it.name, el('small', {}, SFX_PRESETS[it.spec.preset]?.label || 'カスタム')]),
-        el('button', { class: 'chip', type: 'button', onclick: async (e) => { e.stopPropagation(); await store.del(it.id, 'sfx'); render(); } }, '削除'),
-      ]));
-    });
-  } else {
-    grid = el('div', { class: 'presets' }, Object.entries(SFX_PRESETS).filter(([, p]) => p.cat === cat).map(([k, p]) => el('button', { type: 'button', 'aria-pressed': String(k === spec.preset && !custom), onclick: () => { spec = { ...spec, preset: k, seed: 1 }; custom = null; render(); play(); } }, p.label)));
-  }
   const cv = el('canvas', { id: 'sfxCanvas' });
   const stats = el('div', { class: 'sfx-stats', id: 'sfxStats' }, '—');
   // 響き・迫力は、触るまではプリセットのおすすめ値（おまかせ）
@@ -45,7 +51,7 @@ function render() {
     return f;
   };
   body.replaceChildren(
-    cats, grid,
+    picker.root,
     el('div', { class: 'sfx-view' }, [cv, stats]),
     el('div', { class: 'sfx-actions' }, [
       el('button', { class: 'btn primary', type: 'button', onclick: () => replay() }, '▶ 再生'),
@@ -63,19 +69,30 @@ function render() {
     el('button', { class: 'btn wide', type: 'button', style: { marginTop: '8px' }, onclick: editLayers }, '層（レイヤー）を JSON で編集'),
     el('p', { class: 'note' }, '効果音は「立ち上がり・胴鳴り・余韻・空間」の層を重ねて作っています。「スマホ損失」は、iPhone のスピーカーで鳴らしたときにどれだけ小さく聞こえるかの目安です（小さいほど良い）。'),
   );
-  if (last) drawSfx(last);
 }
 
-async function play() {
-  audio();
+async function play(audible = true) {
+  const ticket = ++request;
+  preview?.stop();
+  last = null;
+  picker.highlight(custom ? null : spec.preset);
+  const canvas = $('#sfxCanvas');
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  $('#sfxStats').textContent = '合成中…';
+  $('#sfxExport').disabled = true;
+  if (audible) audio();
   try {
     const m = await call('sfx', { spec: custom || spec });
+    if (ticket !== request) return;
     last = m;
+    $('#sfxExport').disabled = false;
     drawSfx(m);
-    playBuffer(m.L, m.R, m.sr);
-  } catch (e) { toast(e.message, 4000); }
+    if (audible) preview = playBuffer(m.L, m.R, m.sr);
+  } catch (e) {
+    if (ticket === request) { $('#sfxStats').textContent = '合成できませんでした'; toast(e.message, 4000); }
+  }
 }
-function replay() { if (last) { audio(); playBuffer(last.L, last.R, last.sr); } else play(); }
+function replay() { if (last) { audio(); preview = playBuffer(last.L, last.R, last.sr); } else play(); }
 
 function drawSfx(m) {
   const cv = document.getElementById('sfxCanvas');
@@ -129,12 +146,18 @@ function drawSfx(m) {
 async function saveSfx() {
   const name = prompt('名前', `${SFX_PRESETS[spec.preset]?.label || '効果音'} ${spec.seed}`);
   if (!name) return;
-  await store.put({ id: Math.random().toString(36).slice(2, 10), name, spec: { ...spec }, custom }, 'sfx');
+  try {
+    await store.put({ id: Math.random().toString(36).slice(2, 10), name, spec: { ...spec }, custom }, 'sfx');
+  } catch {
+    return toast('端末に保存できません。「書き出す」で音声ファイルを保存できます。');
+  }
+  picker.show('saved');
   toast('保存しました（「保存した音」から呼び出せます）');
 }
 
 function editLayers() {
-  const def = custom || last?.def || null;
+  if (!custom && !last) return toast('合成が終わってから編集してください');
+  const def = custom || last.def;
   const ta = el('textarea', { rows: 18, value: JSON.stringify(def, null, 1) });
   const err = el('div', { class: 'err' });
   openSheet('層（レイヤー）の編集', [

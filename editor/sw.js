@@ -1,7 +1,7 @@
 /* つなぐ：オフラインでも開けるようにアプリ本体をキャッシュ（ネット優先） */
-const CACHE = 'tsunagu-v18';
+const CACHE = 'tsunagu-v19';
 const ASSETS = [
-  './', 'index.html', 'css/editor.css', 'manifest.webmanifest',
+  './', 'index.html', 'css/editor.css', '../daw/css/sfxpicker.css', '../daw/js/sfxpicker.js', 'manifest.webmanifest',
   'js/app.js', 'js/player.js', 'js/timeline.js', 'js/store.js',
   'js/engine/project.js', 'js/engine/render.js', 'js/engine/text.js', 'js/engine/media.js', 'js/engine/audio.js', 'js/engine/exporter.js', 'js/engine/fx.js', 'js/engine/cutout.js', 'js/engine/warp3d.js', 'js/engine/validate.js', 'js/engine/motionlib.js', 'js/extras.js', 'js/talk.js', 'js/music.js', 'js/visual.js', 'js/templates.js', 'js/engine/beats.js', 'js/engine/beatworker.js', 'js/engine/voice.js', 'js/engine/captions.js', 'js/engine/gl.js', 'js/engine/post.js', 'js/engine/fonts.js', 'js/engine/audiofeat.js', 'js/engine/synth.js', 'js/engine/autosfx.js', 'js/engine/lips.js', 'js/engine/portrait.js', 'js/engine/psd.js', 'js/engine/psdrig.js', 'js/engine/racesim.js', 'lib/ag-psd/ag-psd-reader.js',
   'js/engine/gens/index.js', 'js/engine/gens/all.js', 'js/engine/gens/particles.js', 'js/engine/gens/fluid.js', 'js/engine/gens/shaders.js', 'js/engine/gens/audio.js', 'js/engine/gens/backgrounds.js', 'js/engine/gens/algos.js', 'js/engine/gens/race.js',
@@ -9,7 +9,7 @@ const ASSETS = [
   'lib/mediabunny.min.mjs', '../js/mp4.js',
   // かなでるのエンジン（作曲・効果音・ビート検出で読み込む。オフラインでも起動できるように）
   '../daw/js/worker.js', '../daw/js/engine/arranger.js', '../daw/js/engine/dsp.js', '../daw/js/engine/song.js', '../daw/js/engine/validate.js', '../daw/js/engine/fx.js',
-  '../daw/js/engine/sfx.js', '../daw/js/engine/analyze.js', '../daw/js/engine/presets.js', '../daw/js/engine/levels.js', '../daw/js/engine/wav.js', '../daw/js/engine/viz.js',
+  '../daw/js/engine/sfx.js', '../daw/js/engine/sfxpack.js', '../daw/js/engine/analyze.js', '../daw/js/engine/presets.js', '../daw/js/engine/levels.js', '../daw/js/engine/wav.js', '../daw/js/engine/viz.js',
   '../daw/js/engine/instruments.js', '../daw/js/engine/mix.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
