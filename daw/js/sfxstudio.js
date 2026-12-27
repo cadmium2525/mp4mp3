@@ -13,6 +13,7 @@ let picker, preview, request = 0, last = null, custom = null, back = null;
 
 export function openSfxStudio(opts = {}) {
   back = opts.back;
+  if (opts.preset) spec = { ...spec, preset: opts.preset };
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== 'sfx';
   $('#sfxBack').onclick = () => { request++; preview?.stop(); back?.(); };
   picker = sfxPicker(custom ? null : spec.preset, (preset) => {
@@ -20,9 +21,10 @@ export function openSfxStudio(opts = {}) {
     custom = null;
     play();
   }, savedSounds);
+  if (opts.category) picker.show(opts.category);
   $('#sfxExport').onclick = exportSfx;
   render();
-  play();
+  play(opts.autoplay !== false);
 }
 
 function savedSounds() {
@@ -33,7 +35,7 @@ function savedSounds() {
       el('div', { class: 'grow' }, [it.name, el('small', {}, SFX_PRESETS[it.spec.preset]?.label || 'カスタム')]),
       el('button', { class: 'chip', type: 'button', onclick: async (e) => { e.stopPropagation(); await store.del(it.id, 'sfx'); picker.draw(); } }, '削除'),
     ]));
-  });
+  }).catch(() => grid.append(el('p', { class: 'note' }, 'この環境では保存した音を開けません。')));
   return grid;
 }
 
@@ -69,7 +71,7 @@ function render() {
   );
 }
 
-async function play() {
+async function play(audible = true) {
   const ticket = ++request;
   preview?.stop();
   last = null;
@@ -78,14 +80,14 @@ async function play() {
   canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
   $('#sfxStats').textContent = '合成中…';
   $('#sfxExport').disabled = true;
-  audio();
+  if (audible) audio();
   try {
     const m = await call('sfx', { spec: custom || spec });
     if (ticket !== request) return;
     last = m;
     $('#sfxExport').disabled = false;
     drawSfx(m);
-    preview = playBuffer(m.L, m.R, m.sr);
+    if (audible) preview = playBuffer(m.L, m.R, m.sr);
   } catch (e) {
     if (ticket === request) { $('#sfxStats').textContent = '合成できませんでした'; toast(e.message, 4000); }
   }
@@ -144,7 +146,11 @@ function drawSfx(m) {
 async function saveSfx() {
   const name = prompt('名前', `${SFX_PRESETS[spec.preset]?.label || '効果音'} ${spec.seed}`);
   if (!name) return;
-  await store.put({ id: Math.random().toString(36).slice(2, 10), name, spec: { ...spec }, custom }, 'sfx');
+  try {
+    await store.put({ id: Math.random().toString(36).slice(2, 10), name, spec: { ...spec }, custom }, 'sfx');
+  } catch {
+    return toast('端末に保存できません。「書き出す」で音声ファイルを保存できます。');
+  }
   picker.show('saved');
   toast('保存しました（「保存した音」から呼び出せます）');
 }
