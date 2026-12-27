@@ -5,8 +5,9 @@
 import { newGen, newAudio, projectDuration, layoutClips } from './engine/project.js';
 import { GENS, GEN_CATEGORIES, PALETTES, BLENDS } from './engine/gens/index.js';
 import { synthFile, synthSfx, synthCompose } from './engine/synth.js';
-import { autoSfx } from './engine/autosfx.js';
-import { SFX_PRESETS, SFX_CATEGORIES } from '../../daw/js/engine/sfx.js';
+import { autoSfx, AUTO_STYLES } from './engine/autosfx.js';
+import { sfxPicker } from '../../daw/js/sfxpicker.js';
+import { SFX_PRESETS } from '../../daw/js/engine/sfx.js';
 import { STYLES } from '../../daw/js/engine/arranger.js';
 import * as store from './store.js';
 
@@ -148,36 +149,35 @@ export function installExtras(App, { h, toast }) {
   };
 
   let ac = null;
-  const playPcm = (m) => {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)();
-    ac.resume?.();
-    const b = ac.createBuffer(2, m.L.length, m.sr);
-    b.copyToChannel(m.L, 0); b.copyToChannel(m.R, 1);
-    const s = ac.createBufferSource();
-    s.buffer = b; s.connect(ac.destination); s.start();
-  };
-
   P.sfxDialog = function () {
     let spec = { preset: 'whoosh', seed: 1 };
+    let source, request = 0;
+    this.onSheetClose = () => { request++; source?.stop(); };
+    const preview = async () => {
+      const ticket = ++request;
+      source?.stop();
+      try {
+        ac ||= new (window.AudioContext || window.webkitAudioContext)();
+        ac.resume?.();
+        const m = await synthSfx(spec);
+        if (ticket !== request) return;
+        const b = ac.createBuffer(2, m.L.length, m.sr);
+        b.copyToChannel(m.L, 0); b.copyToChannel(m.R, 1);
+        source = ac.createBufferSource();
+        source.buffer = b; source.connect(ac.destination); source.start();
+      } catch (e) { if (ticket === request) toast(e.message); }
+    };
     this.openSheet('効果音を選ぶ', (body) => {
-      const lists = [];
-      const pick = (k, b) => { spec = { ...spec, preset: k }; for (const x of lists) x.classList.remove('on'); b.classList.add('on'); synthSfx(spec).then(playPcm).catch((e) => toast(e.message)); };
-      for (const cat of SFX_CATEGORIES) {
-        const seg = h('div', { class: 'seg' });
-        for (const [k, pr] of Object.entries(SFX_PRESETS)) {
-          if (pr.cat !== cat.id) continue;
-          const b = h('button', { type: 'button', class: k === spec.preset ? 'on' : '' }, pr.label);
-          b.onclick = () => pick(k, b);
-          lists.push(b); seg.append(b);
-        }
-        body.append(h('div', { class: 'sec' }, h('div', { class: 'lbl' }, h('span', {}, cat.label)), seg));
-      }
+      body.append(sfxPicker(spec.preset, (preset) => {
+        spec = { ...spec, preset };
+        preview();
+      }).root);
       const knob = (key, label, min, max, step, def, f) => {
         const out = h('output', {}, f(def));
         const input = h('input', { type: 'range', min: String(min), max: String(max), step: String(step) });
         input.value = String(def);
         input.addEventListener('input', () => { out.textContent = f(Number(input.value)); });
-        input.addEventListener('change', () => { spec = { ...spec, [key]: Number(input.value) }; synthSfx(spec).then(playPcm).catch(() => {}); });
+        input.addEventListener('change', () => { spec = { ...spec, [key]: Number(input.value) }; preview(); });
         return h('div', { class: 'sec' }, h('div', { class: 'lbl' }, h('span', {}, label), out), input);
       };
       const go = h('button', { class: 'btn primary wide', type: 'button' }, '再生ヘッドの位置に置く');
@@ -196,8 +196,8 @@ export function installExtras(App, { h, toast }) {
         knob('length', '長さ', 0.3, 3, 0.05, 1, (v) => `×${v.toFixed(2)}`),
         knob('tone', '明るさ', -1, 1, 0.05, 0, (v) => v.toFixed(2)),
         h('div', { class: 'sec row-btns' },
-          h('button', { class: 'btn', type: 'button', onclick: () => synthSfx(spec).then(playPcm) }, '▶ 試聴'),
-          h('button', { class: 'btn', type: 'button', onclick: () => { spec = { ...spec, seed: Math.floor(Math.random() * 9999) }; synthSfx(spec).then(playPcm); } }, '🎲 ばらつき')),
+          h('button', { class: 'btn', type: 'button', onclick: preview }, '▶ 試聴'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { spec = { ...spec, seed: Math.floor(Math.random() * 9999) }; preview(); } }, '🎲 ばらつき')),
         h('div', { class: 'sec' }, go));
     }, { tall: true });
   };
@@ -208,9 +208,25 @@ export function installExtras(App, { h, toast }) {
     const old = p.audios.filter((a) => a.auto).length;
     this.openSheet('効果音を自動で付ける', (body) => {
       if (!list.length) { body.append(h('p', { class: 'note' }, '効果音を付けられる動き（文字や図形の出現、切り替え、エフェクトなど）が見つかりませんでした。')); return; }
-      const counts = {};
-      for (const x of list) counts[x.why] = (counts[x.why] || 0) + 1;
-      const ul = h('ul', { class: 'note' }, ...Object.entries(counts).map(([k, n]) => h('li', {}, `${k}：${n} か所`)));
+      let style = 'standard';
+      const ul = h('ul', { class: 'note' });
+      const styles = h('div', { class: 'seg' });
+      const update = () => {
+        const counts = new Map();
+        for (const x of autoSfx(p, { style })) {
+          const label = x.why + ' → ' + SFX_PRESETS[x.sfx.preset].label;
+          counts.set(label, (counts.get(label) || 0) + 1);
+        }
+        ul.replaceChildren(...[...counts].map(([label, n]) => h('li', {}, label + '（' + n + '）')));
+        for (const b of styles.children) {
+          b.classList.toggle('on', b.value === style);
+          b.setAttribute('aria-pressed', String(b.value === style));
+        }
+      };
+      for (const [id, option] of Object.entries(AUTO_STYLES)) {
+        styles.append(h('button', { type: 'button', value: id, onclick: () => { style = id; update(); } }, option.label));
+      }
+      update();
       let vol = 0.5;
       const go = h('button', { class: 'btn primary wide', type: 'button' }, `${list.length} 個の効果音を付ける`);
       go.onclick = async () => {
@@ -221,7 +237,7 @@ export function installExtras(App, { h, toast }) {
           p.audios = p.audios.filter((a) => !a.auto);
           const cache = new Map();
           let k = 0;
-          for (const x of autoSfx(p, { volume: vol })) {
+          for (const x of autoSfx(p, { volume: vol, style })) {
             go.textContent = `作成中… ${++k}/${list.length}`;
             const key = JSON.stringify(x.sfx);
             let meta = cache.get(key);
@@ -235,7 +251,7 @@ export function installExtras(App, { h, toast }) {
           toast(`${list.length} 個の効果音を付けました（元に戻すボタンで取り消せます）`, 4000);
         } catch (err) { this.endEdit(); toast(err.message, 5000); go.disabled = false; }
       };
-      body.append(h('p', { class: 'note' }, '映像の動きに合わせて、次の場所に効果音を付けます。連続する「ポン」は音階で上がっていくようにします。'), ul,
+      body.append(h('p', { class: 'note' }, '映像の動きに合わせて音を選びます。スタイルを切り替えると、使う音を確認できます。'), styles, ul,
         old ? h('p', { class: 'note' }, `前に自動で付けた ${old} 個は、新しいものに置き換えます。`) : null,
         this.slider('音量', vol, 0.1, 1, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { vol = v; }),
         h('div', { class: 'sec' }, go));

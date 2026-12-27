@@ -449,6 +449,18 @@ Chromium が H.264 に対応していない環境では VP9/Opus で書き出さ
 - 効果音の自動付け：`node editor/tools/autosfx.mjs project.json out.json`（文字や図形の出現・切り替え・エフェクトに合わせて `audios` に追加。アプリでは「音楽・音」→「効果音を自動で付ける」）
 - モーションブラー：プロジェクトに `"motionBlur": 8`（1 コマを 8 回に刻んで重ねる。0 でなし）
 
+「音楽・音 → 効果音を自動で付ける」では、標準・字幕と実況向け・ゲーム向けの3通りから選べます。CLI でも `--style standard`（既定）、`--style caption`、`--style game` を指定できます。自動で付けた音だけを置き換えます。
+
+```sh
+node editor/tools/autosfx.mjs project.json out.json --style game --volume 0.4
+```
+
+[新着6音の作例](examples/se.json) は外部素材なしで書き出せます。
+
+```sh
+node editor/tools/render.mjs editor/examples/se.json editor/examples se.mp4 --short 720
+```
+
 作例：`examples/showreel.json`（素材ゼロ。映像・曲・効果音すべてこの JSON だけで作れる。`node editor/tools/render.mjs editor/examples/showreel.json 空のフォルダ out.mp4`）
 
 ## セリフと立ち絵（VOICEVOX）

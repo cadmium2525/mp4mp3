@@ -28,7 +28,22 @@ const GEN_SFX = {
 // 連続する「ポン」を、心地よい音階（ペンタトニック）で上がっていくようにする
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
 
-export function autoSfx(project, { volume = 0.5, density = 1 } = {}) {
+// 発音時刻と数は標準のまま、用途に合わせて音色を変える。
+export const AUTO_STYLES = {
+  standard: { label: '標準', sounds: {} },
+  caption: { label: '字幕・実況', sounds: {
+    pon: 'pin', pop: 'chatIn', swipe: 'chatOut', jan: 'stamp', boing: 'bonk',
+    whoosh: 'marker', shutter: 'reveal', glitch: 'tvOff', success: 'cashier',
+    boom: 'stamp', braam: 'slam', downer: 'tapeStop', impact: 'bonk',
+  } },
+  game: { label: 'ゲーム', sounds: {
+    pon: 'kettei', pop: 'cursor', swipe: 'swish', jan: 'critical', boing: 'damage',
+    whoosh: 'teleport', shutter: 'parry', glitch: 'pixel', success: 'loot',
+    sparkle: 'ice', boom: 'fireball', braam: 'shield', impact: 'critical', magic: 'loot',
+  } },
+};
+
+export function autoSfx(project, { volume = 0.5, density = 1, style = 'standard' } = {}) {
   const out = [];
   const add = (start, sfx, vol, why) => { if (start >= 0) out.push({ start: Math.round(start * 1000) / 1000, sfx, volume: Math.round(volume * vol * 100) / 100, auto: true, why }); };
   // 切り替え
@@ -42,7 +57,15 @@ export function autoSfx(project, { volume = 0.5, density = 1 } = {}) {
   for (const t of texts) {
     if (!String(t.text || '').trim()) continue;
     const big = (t.size || 0.07) >= 0.085;
-    if (t.count) { add(t.start, { preset: 'type', length: 0.6, pitch: 7, seed: 3 }, 0.5, '数字のカウント'); add(t.start + (t.count.dur ?? 1.2), { preset: 'pon', pitch: 5 }, 0.7, 'カウント完了'); continue; }
+    if (t.count) {
+      const duration = t.count.dur ?? 1.2;
+      const counting = style === 'caption' || style === 'game'
+        ? { preset: 'counter', length: Math.min(3, Math.max(0.3, duration / 0.55)), space: 0 }
+        : { preset: 'type', length: 0.6, pitch: 7, seed: 3 };
+      add(t.start, counting, 0.5, '数字のカウント');
+      add(t.start + duration, { preset: 'pon', pitch: 5 }, 0.7, 'カウント完了');
+      continue;
+    }
     if (t.anim === 'typewriter') {
       const n = Math.min(40, [...String(t.text)].length), cps = t.typeSpeed || 14;
       for (let i = 0; i < n; i += 2) add(t.start + i / cps, { preset: 'type', seed: 1 + (i % 7), tone: -0.1 }, 0.45, 'タイプ音');
@@ -96,5 +119,12 @@ export function autoSfx(project, { volume = 0.5, density = 1 } = {}) {
   out.sort((a, b) => a.start - b.start);
   const res = [];
   for (const o of out) { const p = res[res.length - 1]; if (p && o.start - p.start < 0.07 && o.sfx.preset === p.sfx.preset) continue; res.push(o); }
+  const sounds = AUTO_STYLES[style]?.sounds;
+  if (sounds && style !== 'standard') {
+    for (const event of res) {
+      const preset = sounds[event.sfx.preset];
+      if (preset) event.sfx = { ...event.sfx, preset };
+    }
+  }
   return res;
 }

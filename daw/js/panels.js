@@ -5,7 +5,7 @@ import { el, openSheet, closeSheet, slider, seg, fmtDb, fmtPct, fmtPan, toast } 
 import { S, commit } from './app.js';
 import { call, playBuffer, audio } from './player.js';
 import { INST_PRESETS, INST_CATEGORIES, KITS } from './engine/presets.js';
-import { SFX_PRESETS, SFX_CATEGORIES } from './engine/sfx.js';
+import { sfxPicker } from './sfxpicker.js';
 import { FX_TYPES } from './engine/fx.js';
 import { trackType, instLabel } from './arrange.js';
 
@@ -163,12 +163,22 @@ export function openSfxClip(ti, ci) {
   const clip = S.song.tracks[ti].clips[ci];
   const spec = { preset: 'whoosh', ...(clip.sfx || {}) };
   const up = (fn) => commit((s) => fn(s.tracks[ti].clips[ci]));
-  const play = () => { audio(); call('sfx', { spec: S.song.tracks[ti].clips[ci].sfx }).then((m) => playBuffer(m.L, m.R, m.sr)).catch((e) => toast(e.message)); };
+  let request = 0, preview;
+  const stop = () => { request++; preview?.stop(); };
+  const play = async () => {
+    stop();
+    const ticket = request;
+    audio();
+    try {
+      const m = await call('sfx', { spec: S.song.tracks[ti].clips[ci].sfx });
+      if (ticket === request) preview = playBuffer(m.L, m.R, m.sr);
+    } catch (e) { if (ticket === request) toast(e.message); }
+  };
   const body = [];
-  for (const cat of SFX_CATEGORIES) {
-    body.push(el('h3', { class: 'cat-h' }, cat.label));
-    body.push(seg(Object.entries(SFX_PRESETS).filter(([, p]) => p.cat === cat.id).map(([k, p]) => [k, p.label]), spec.preset, (v) => { up((c) => { c.sfx = { ...c.sfx, preset: v }; }); play(); }));
-  }
+  body.push(sfxPicker(spec.preset, (preset) => {
+    up((c) => { c.sfx = { ...c.sfx, preset }; });
+    play();
+  }).root);
   body.push(el('h3', { class: 'cat-h' }, '調整'));
   const knob = (key, label, min, max, step, def, fmt) => slider({ label, min, max, step, value: spec[key] ?? def, fmt, onChange: (v) => { up((c) => { c.sfx = { ...c.sfx, [key]: v }; }); play(); } });
   body.push(
@@ -183,5 +193,5 @@ export function openSfxClip(ti, ci) {
       el('button', { class: 'btn', type: 'button', onclick: () => { up((c) => { c.sfx = { ...c.sfx, seed: Math.floor(Math.random() * 9999) }; }); play(); } }, '🎲 ばらつき'),
     ]),
   );
-  openSheet('効果音', body, { tall: true });
+  openSheet('効果音', body, { tall: true, onClose: stop });
 }

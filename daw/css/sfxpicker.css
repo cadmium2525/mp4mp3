@@ -1,0 +1,19 @@
+.se-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0; }
+.se-picker input[type="search"], .se-picker button, .se-picker select {
+  min-width: 0; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 8px; min-height: 40px;
+}
+.se-picker input[type="search"] { width: 100%; font-size: 16px; font-weight: 400; padding-inline: 12px; }
+.se-picker button, .se-picker select { cursor: pointer; }
+.se-picker button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.se-bar, .se-current { display: flex; gap: 6px; align-items: center; }
+.se-picker .se-bar select { flex: 1; width: 0; padding-inline: 4px; }
+.se-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 6px;
+  overflow-y: auto; max-height: clamp(132px, 27vh, 290px); overscroll-behavior: contain;
+}
+.se-grid button[data-preset] { min-height: 46px; overflow-wrap: anywhere; line-height: 1.35; background-color: var(--panel); }
+.se-grid > :is(p, .list) { grid-column: 1 / -1; }
+.se-grid p, .se-current small { color: var(--muted); font-size: 12px; }
+.se-current strong { flex: 1; font-size: 14px; }
+.se-current button:first-of-type { font-size: 20px; width: 42px; line-height: 1; }
